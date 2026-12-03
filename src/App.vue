@@ -56,7 +56,7 @@ onUnmounted(() => { window.removeEventListener('resize', syncLayout); window.rem
     <div class="layout">
       <aside v-if="leftOpen" id="left-sidebar" class="sidebar left-sidebar" aria-label="网站导航">
         <div class="sidebar-heading"><span>探索小站</span><button class="small-button" aria-label="收起导航侧栏" @click="toggle('left')">←</button></div>
-        <nav><a v-for="link in links" :key="link.id" :href="`#${link.id}`" :class="{ active: active === link.id }" :aria-current="active === link.id ? 'location' : undefined" @click.prevent="go(link.id)"><span class="nav-icon">{{ link.icon }}</span><span>{{ link.name }}<small>{{ link.en }}</small></span><span v-if="active === link.id" class="nav-arrow">›</span></a></nav>
+        <nav><template v-for="link in links" :key="link.id"><a v-if="link.id === 'about'" href="./knowledge.html"><span class="nav-icon" aria-hidden="true">◎</span><span>知识观测站<small>KNOWLEDGE</small></span><span class="nav-arrow" aria-hidden="true">↗</span></a><a :href="`#${link.id}`" :class="{ active: active === link.id }" :aria-current="active === link.id ? 'location' : undefined" @click.prevent="go(link.id)"><span class="nav-icon">{{ link.icon }}</span><span>{{ link.name }}<small>{{ link.en }}</small></span><span v-if="active === link.id" class="nav-arrow">›</span></a></template></nav>
         <div class="sidebar-divider"></div>
         <p class="tiny-label">THE LITTLE THINGS</p>
         <a class="quiet-link" href="#notes" @click.prevent="go('notes')"><span>✧</span> 灵感与日常 <span class="count">{{ String(postCount).padStart(2, '0') }}</span></a>

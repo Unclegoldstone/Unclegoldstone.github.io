@@ -1,4 +1,4 @@
-// 首页、Blogs、Works 三个页面共用。style 可选 'map'、'fade'、'none'。
+// 首页、Blogs、Works、知识观测站四个页面共用。style 可选 'map'、'fade'、'none'。
 export const pageTransition = {
   style: 'map',
   durationMs: 2300,

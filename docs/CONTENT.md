@@ -1,6 +1,6 @@
 # 内容维护
 
-网站通过本地 Markdown 和图片文件维护内容，无需数据库或后台。日常新增文章、作品不需要修改页面组件或手动维护 JavaScript 数组。
+网站通过本地 Markdown 和图片文件维护内容，无需数据库或后台。日常新增文章、作品、知识条目不需要修改页面组件或手动维护 JavaScript 数组。
 
 ## Blog 文章
 
@@ -36,9 +36,15 @@ src/works/
 
 完整字段说明见 [WORKS.md](./WORKS.md)。
 
+## Knowledge 知识站
+
+知识条目存放在 `src/knowledge/`，每个领域通过 `domain.yml` 定义分类，每个条目独立一个文件夹，包含 `index.md`、可选的 `Visualization.vue` 和 `assets/`。条目所属领域由目录决定，分类由头部的 `topic` 指定。复制模板、改名并填写内容后，将 `draft: true` 改为 `false` 即可发布。
+
+当前保留三个领域、六个分类，正式条目总数为 0。分类计数由有效的已发布条目自动计算；草稿、模板和校验失败的条目均不计入。完整规则见 [KNOWLEDGE.md](./KNOWLEDGE.md)。
+
 ## 页面按需加载
 
-`build/contentPlugin.js` 在 Vite 开发服务或正式构建阶段解析 Markdown 和 YAML，并生成不同页面需要的内容模块。浏览器不再下载 Markdown 解析器，也不再在打开主页时解析全部文章和作品正文。
+`build/contentPlugin.js` 和 `build/knowledgePlugin.js` 在 Vite 开发服务或正式构建阶段解析 Markdown 和 YAML，并生成不同页面需要的内容模块。浏览器不再下载 Markdown 解析器，也不再在打开主页时解析全部文章、作品和知识正文。各页面入口独立加载对应内容。
 
 | 场景 | 加载内容 |
 | --- | --- |
@@ -48,6 +54,9 @@ src/works/
 | Blog 正文搜索 | 输入搜索条件后，按需加载全文搜索索引 |
 | 作品页 | 全部已发布作品的卡片信息，不包含全部详细介绍和轮播图列表 |
 | 打开作品详情 | 按需加载该作品的详细介绍及详情图片地址 |
+| 知识站总览 | 领域、分类和计数，不包含条目列表或正文 |
+| 打开知识领域 | 按需加载该领域的条目摘要 |
+| 打开知识条目 | 按需加载该条目正文、资源，以及存在时的可视化组件 |
 
 图片由实际展示位置和延迟加载设置决定下载时机；打包图片地址不等于立即下载所有图片。内容仍会影响对应列表或搜索索引的大小，但正文增加不会再直接扩大首页的初始内容包。
 
@@ -68,13 +77,14 @@ npm.cmd run build
 npm.cmd run preview
 ```
 
-浏览器地址以终端输出为准。网站有三个 HTML 入口：
+浏览器地址以终端输出为准。网站有四个 HTML 入口：
 
 - `index.html`：小站主页，入口为 `src/main.js` / `src/App.vue`。
 - `blog.html`：Blog，入口为 `src/blog.js` / `src/Blog.vue`。
 - `works.html`：作品页，入口为 `src/works.js` / `src/Works.vue`。
+- `knowledge.html`：Knowledge 知识站，入口为 `src/knowledge.js` / `src/Knowledge.vue`。
 
-`vite.config.js` 会同时构建三个入口，并将资源和按需加载的正文模块输出到 `dist/`。修改 Markdown、图片或其他源文件后，线上网站需要重新构建和部署才会更新；仅修改本地文件不会改变已发布版本。
+`vite.config.js` 会同时构建四个入口，并将资源和按需加载的正文模块输出到 `dist/`。修改 Markdown、图片或其他源文件后，线上网站需要重新构建和部署才会更新；仅修改本地文件不会改变已发布版本。
 
 ## 首页打字文本
 

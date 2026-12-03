@@ -7,6 +7,7 @@ import { useWorkDetail } from './composables/useWorkDetail.js'
 import ProjectDetailMedia from './components/ProjectDetailMedia.vue'
 import MarkdownArticle from './components/MarkdownArticle.vue'
 import PageTransition from './components/PageTransition.vue'
+import SubpageHeader from './components/SubpageHeader.vue'
 
 const category=ref('全部'),query=ref(''),sort=ref('default')
 const { selected, dialog, detailLoading, detailError, openDetail: open, onDialogClose: closed, retryDetail } = useWorkDetail(loadWorkDetails)
@@ -19,7 +20,7 @@ const visibleProjects=computed(()=>{
 </script>
 <template>
   <PageTransition />
-  <header><a class="brand" href="./index.html"><b>G</b><span>GOLDSTONE<small>每个像素都有自己的可能</small></span></a><nav aria-label="网站导航"><a class="nav-other" href="./index.html">首页 ↗</a><a href="./works.html" aria-current="page">WORKS</a><a class="nav-other" href="./blog.html">BLOGS ↗</a><button id="theme" :aria-label="light?'切换深色主题':'切换浅色主题'" @click="toggleTheme">{{light?'☾':'☼'}}</button></nav></header>
+  <SubpageHeader current="works" :light="light" @toggle-theme="toggleTheme" />
   <main id="top">
     <div class="breadcrumb"><a href="./index.html">小站入口</a><span>/</span>创作陈列室<small>WORKS / GOLDSTONE</small></div>
     <section class="intro"><div><p class="eyebrow">THE WORKS OF GOLDSTONE</p><h1>让想法落地，<br>也让好奇心<span>有处安放。</span></h1><p class="intro-text">一些解决小问题的工具，一些认真做过的尝试。<br>把每一次创造，都留在这里。</p></div><div class="index-card"><span class="index-symbol" aria-hidden="true">✳</span><p>BUILD SMALL.<br>MAKE IT MATTER.</p><div><span>持续创造中 <i></i></span><span>EST. 2026</span></div></div></section>

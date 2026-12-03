@@ -3,7 +3,8 @@ import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { pageTransition as config } from '../transitions/config.js'
 import { worldLocations, worldRoutes, findWorldRoute } from '../transitions/routes.js'
 import smithyUrl from '../assets/transitions/works-smithy.png'
-import mapUrl from '../assets/transitions/world-map-transparent.png'
+import observatoryUrl from '../assets/transitions/knowledge-observatory.png'
+import mapUrl from '../assets/transitions/world-map-red-blog-roof.png'
 import sheetUrl from '../assets/transitions/traveler-walk.png'
 
 const visible = ref(false), mode = ref('map'), progress = ref(0), small = ref(false), waitingAssets = ref(false)
@@ -13,7 +14,10 @@ const sheetWidth = ref(1254), sheetHeight = ref(1254)
 const names = Object.fromEntries(Object.entries(worldLocations).map(([id, value]) => [id, value.name]))
 const activeRoute = ref(worldRoutes[0])
 const inactiveRoutes = computed(() => worldRoutes.filter(route => route.id !== activeRoute.value.id))
-const smithy = worldLocations.works.icon
+const landmarks = [
+  { id: 'works', ...worldLocations.works.icon, url: smithyUrl },
+  { id: 'knowledge', ...worldLocations.knowledge.icon, url: observatoryUrl },
+]
 const spriteViewBox = computed(() => `${frame.value * sheetWidth.value / 4} ${row.value * sheetHeight.value / 4} ${sheetWidth.value / 4} ${sheetHeight.value / 4}`)
 let animation, fallbackTimer, assetRequest, assetsReady = false, savedOverflow = '', previousFocus, navigationId = 0
 const directory = new URL('./', location.href).pathname
@@ -23,15 +27,21 @@ function pageFor(url) {
   if (url.origin !== location.origin) return null
   if (url.pathname === `${directory}blog.html`) return 'blog'
   if (url.pathname === `${directory}works.html`) return 'works'
+  if (url.pathname === `${directory}knowledge.html`) return 'knowledge'
   if (url.pathname === directory || url.pathname === `${directory}index.html`) return 'home'
   return null
 }
 // Warm map images on navigation intent, rather than on every page's first load.
 function warmAssets() {
   if (!assetRequest) {
-    const map = new Image(), sheet = new Image(), smithyImage = new Image()
-    map.src = mapUrl; sheet.src = sheetUrl; smithyImage.src = smithyUrl
-    assetRequest = Promise.all([map.decode(),sheet.decode(),smithyImage.decode()]).then(()=>{
+    const map = new Image(), sheet = new Image()
+    const landmarkImages = landmarks.map(landmark => {
+      const image = new Image()
+      image.src = landmark.url
+      return image
+    })
+    map.src = mapUrl; sheet.src = sheetUrl
+    assetRequest = Promise.all([map.decode(),sheet.decode(),...landmarkImages.map(image => image.decode())]).then(()=>{
       sheetWidth.value=sheet.naturalWidth; sheetHeight.value=sheet.naturalHeight; assetsReady=true
       return true
     }).catch(()=>{assetRequest=null;return false})
@@ -151,7 +161,7 @@ onBeforeUnmount(() => {
           <image :href="mapUrl" width="1672" height="941" />
           <path v-for="route in inactiveRoutes" :key="route.id" :d="route.path" fill="none" stroke="#986438" stroke-width="4" stroke-dasharray="12 11" opacity="0.45" />
           <path ref="pathElement" :d="activeRoute.path" fill="none" stroke="#986438" stroke-width="5" stroke-dasharray="12 11" />
-          <image :href="smithyUrl" :x="smithy.x" :y="smithy.y" :width="smithy.width" :height="smithy.height" />
+          <image v-for="landmark in landmarks" :key="landmark.id" :href="landmark.url" :x="landmark.x" :y="landmark.y" :width="landmark.width" :height="landmark.height" :data-landmark="landmark.id" />
           <svg :x="x - 48" :y="y - 90" width="96" height="96" :viewBox="spriteViewBox" overflow="hidden" class="world-transition__traveler">
             <image :href="sheetUrl" :width="sheetWidth" :height="sheetHeight" />
           </svg>
