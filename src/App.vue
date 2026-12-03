@@ -12,7 +12,7 @@ import ProjectsSection from './components/ProjectsSection.vue'
 import NotesSection from './components/NotesSection.vue'
 import HomeTyping from './components/HomeTyping.vue'
 import DayScene from './components/DayScene.vue'
-import { homeProjects, latestPosts, postCount, projectCount, blogPostErrors, loadWorkDetails } from './data/home.js'
+import { homeProjects, latestPosts, blogPostErrors, loadWorkDetails } from './data/home.js'
 import { useWorkDetail } from './composables/useWorkDetail.js'
 import MarkdownArticle from './components/MarkdownArticle.vue'
 import { useActiveSection } from './composables/useActiveSection.js'
@@ -21,9 +21,15 @@ const leftOpen = ref(false), rightOpen = ref(false), compact = ref(false)
 const active = ref('home')
 const { selected, dialog, detailLoading, detailError, openDetail, closeDetail, onDialogClose, retryDetail } = useWorkDetail(loadWorkDetails)
 const level = new Date().getFullYear() - 2003 + 1
-const links = [{ id: 'home', icon: '⌂', name: '首页', en: 'HOME' }, { id: 'projects', icon: '▦', name: '我的作品', en: 'PROJECTS' }, { id: 'notes', icon: '≡', name: '随笔记录', en: 'JOURNAL' }, { id: 'about', icon: '☺', name: '关于我', en: 'ABOUT' }]
+const links = [
+  { id: 'home', icon: '⌂', name: '首页', en: 'HOME' },
+  { id: 'projects', icon: '▦', name: '我的作品', en: 'PROJECTS', href: './works.html' },
+  { id: 'notes', icon: '≡', name: '随笔记录', en: 'JOURNAL', href: './blog.html' },
+  { id: 'knowledge', icon: '◎', name: 'Vibe知识', en: 'KNOWLEDGE', href: './knowledge.html' },
+  { id: 'about', icon: '☺', name: '关于我', en: 'ABOUT' },
+]
 
-useActiveSection(active, links.map(link => link.id))
+useActiveSection(active, links.filter(link => !link.href).map(link => link.id))
 
 function syncLayout() {
   const nextCompact = window.innerWidth < 1100
@@ -35,6 +41,11 @@ function toggle(side) {
 }
 function closeSides() { leftOpen.value = false; rightOpen.value = false }
 function go(id) { active.value = id; if (compact.value) closeSides(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }) }
+function navigate(event, link) {
+  if (link.href) { if (compact.value) closeSides(); return }
+  event.preventDefault()
+  go(link.id)
+}
 function onKey(e) { if (e.key === 'Escape' && compact.value) closeSides() }
 watch([leftOpen, rightOpen, compact], () => { document.body.classList.toggle('drawer-open', compact.value && (leftOpen.value || rightOpen.value)) })
 onMounted(() => { compact.value = window.innerWidth < 1100; leftOpen.value = !compact.value; rightOpen.value = !compact.value; window.addEventListener('resize', syncLayout); window.addEventListener('keydown', onKey) })
@@ -56,11 +67,12 @@ onUnmounted(() => { window.removeEventListener('resize', syncLayout); window.rem
     <div class="layout">
       <aside v-if="leftOpen" id="left-sidebar" class="sidebar left-sidebar" aria-label="网站导航">
         <div class="sidebar-heading"><span>探索小站</span><button class="small-button" aria-label="收起导航侧栏" @click="toggle('left')">←</button></div>
-        <nav><template v-for="link in links" :key="link.id"><a v-if="link.id === 'about'" href="./knowledge.html"><span class="nav-icon" aria-hidden="true">◎</span><span>知识观测站<small>KNOWLEDGE</small></span><span class="nav-arrow" aria-hidden="true">↗</span></a><a :href="`#${link.id}`" :class="{ active: active === link.id }" :aria-current="active === link.id ? 'location' : undefined" @click.prevent="go(link.id)"><span class="nav-icon">{{ link.icon }}</span><span>{{ link.name }}<small>{{ link.en }}</small></span><span v-if="active === link.id" class="nav-arrow">›</span></a></template></nav>
+        <nav>
+          <a v-for="link in links" :key="link.id" :href="link.href || `#${link.id}`" :class="{ active: !link.href && active === link.id }" :aria-current="!link.href && active === link.id ? 'location' : undefined" @click="navigate($event, link)">
+            <span class="nav-icon" aria-hidden="true">{{ link.icon }}</span><span>{{ link.name }}<small>{{ link.en }}</small></span><span v-if="!link.href && active === link.id" class="nav-arrow" aria-hidden="true">›</span>
+          </a>
+        </nav>
         <div class="sidebar-divider"></div>
-        <p class="tiny-label">THE LITTLE THINGS</p>
-        <a class="quiet-link" href="#notes" @click.prevent="go('notes')"><span>✧</span> 灵感与日常 <span class="count">{{ String(postCount).padStart(2, '0') }}</span></a>
-        <a class="quiet-link" href="./works.html"><span>◇</span> 作品陈列室 <span class="count">{{ String(projectCount).padStart(2, '0') }}</span></a>
         <div class="sidebar-bottom"><div class="pixel-sprout">♧</div><p>慢慢探索，<br>这里总有新的故事。</p><span class="tiny-label">STAY CURIOUS, KEEP BUILDING.</span><SidebarActions /></div>
       </aside>
 
@@ -78,7 +90,7 @@ onUnmounted(() => { window.removeEventListener('resize', syncLayout); window.rem
 
         <NotesSection :posts="latestPosts" />
 
-        <section id="about" class="about-panel"><div class="about-symbol">✳</div><div><span class="eyebrow">A LITTLE ABOUT ME</span><h2>保持好奇，持续创造。</h2><p>我希望把这里变成一个长期生长的个人空间：写一点文字，做一点有趣的东西，也认真记录生活。</p><span class="demo-label">当前个人介绍、作品与随笔均为示例，等待你的故事填满。</span></div></section>
+        <section id="about" class="about-panel"><div class="about-symbol">✳</div><div><span class="eyebrow">A LITTLE ABOUT ME</span><h2>保持好奇，持续创造。</h2><p>我希望把这里变成一个长期生长的个人空间：写一点文字，做一点有趣的东西，也认真记录生活。</p></div></section>
         <footer class="footer"><span>© 2026 GOLDSTONE</span><span>用好奇心构建 <b>✦</b> 用像素点缀</span><button @click="go('home')">回到顶部 ↑</button></footer>
       </main>
 
