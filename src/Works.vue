@@ -8,6 +8,7 @@ import ProjectDetailMedia from './components/ProjectDetailMedia.vue'
 import MarkdownArticle from './components/MarkdownArticle.vue'
 import PageTransition from './components/PageTransition.vue'
 import SubpageHeader from './components/SubpageHeader.vue'
+import WorksEyeTerminal from './components/WorksEyeTerminal.vue'
 
 const category=ref('全部'),query=ref(''),sort=ref('default')
 const { selected, dialog, detailLoading, detailError, openDetail: open, onDialogClose: closed, retryDetail } = useWorkDetail(loadWorkDetails)
@@ -23,7 +24,7 @@ const visibleProjects=computed(()=>{
   <SubpageHeader current="works" :light="light" @toggle-theme="toggleTheme" />
   <main id="top">
     <div class="breadcrumb"><a href="./index.html">小站入口</a><span>/</span>创作陈列室<small>WORKS / GOLDSTONE</small></div>
-    <section class="intro"><div><p class="eyebrow">THE WORKS OF GOLDSTONE</p><h1>让想法落地，<br>也让好奇心<span>有处安放。</span></h1><p class="intro-text">一些解决小问题的工具，一些认真做过的尝试。<br>把每一次创造，都留在这里。</p></div><div class="index-card"><span class="index-symbol" aria-hidden="true">✳</span><p>BUILD SMALL.<br>MAKE IT MATTER.</p><div><span>持续创造中 <i></i></span><span>EST. 2026</span></div></div></section>
+    <section class="intro"><div><p class="eyebrow">THE WORKS OF GOLDSTONE</p><h1>让想法落地，<br>也让好奇心<span>有处安放。</span></h1><p class="intro-text">一些解决小问题的工具，一些认真做过的尝试。<br>把每一次创造，都留在这里。</p></div><WorksEyeTerminal :light="light" /></section>
     <aside v-if="development&&workErrors.length" class="work-errors" role="alert"><strong>部分作品未能加载</strong><p v-for="error in workErrors" :key="error.filename">{{error.filename}}：{{error.message}}</p></aside>
     <section id="collection" aria-labelledby="collection-title"><div class="section-top"><div><span class="eyebrow">01 / COLLECTION</span><h2 id="collection-title">我的作品 <small>{{String(visibleProjects.length).padStart(2,'0')}}</small></h2></div><p>I just accept what's in front of me</p></div>
       <div class="toolbar"><div class="filters" role="group" aria-label="筛选作品"><button v-for="item in categories" :key="item" :aria-pressed="category===item" @click="category=item">{{item}}<small>{{String(projects.filter(p=>item==='全部'||p.type===item).length).padStart(2,'0')}}</small></button></div><div class="tools"><label class="search"><span aria-hidden="true">⌕</span><input v-model="query" type="search" placeholder="找一个作品…" aria-label="搜索作品"></label><select v-model="sort" aria-label="作品排序"><option value="default">默认顺序</option><option value="newest">发布日期 · 最新</option></select></div></div>

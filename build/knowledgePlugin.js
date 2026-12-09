@@ -55,7 +55,7 @@ export function knowledgePlugin() {
         if (!source || typeof source !== 'object' || Array.isArray(source)) throw new Error('domain.yml 必须填写领域信息。')
         if (!validId(source.id) || typeof source.name !== 'string' || !source.name.trim()) throw new Error('领域 id 或 name 无效；id 只能使用文字、数字、短横线和下划线。')
         if (domainIds.has(source.id)) throw new Error(`领域 id 重复：${source.id}`)
-        if (!Array.isArray(source.topics) || !source.topics.length) throw new Error('领域至少需要一个 topics 分类。')
+        if (!Array.isArray(source.topics)) throw new Error('topics 必须是分类列表；尚无分类时请填写 topics: []。')
         const topicIds = new Set()
         const topics = source.topics.map(topic => {
           if (!validId(topic?.id) || typeof topic.name !== 'string' || !topic.name.trim()) throw new Error('每个分类都需要有效的 id 和 name。')

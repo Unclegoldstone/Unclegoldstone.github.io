@@ -87,9 +87,8 @@ const links = [
   column-gap: 28px;
   box-sizing: border-box;
   width: 100%;
-  max-width: 1280px;
   height: 100%;
-  margin: 0 auto;
+  margin: 0;
   padding: 0;
   border: 0;
 }
