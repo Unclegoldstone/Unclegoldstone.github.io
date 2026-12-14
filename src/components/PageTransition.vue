@@ -19,6 +19,7 @@ const landmarks = [
   { id: 'knowledge', ...worldLocations.knowledge.icon, url: observatoryUrl },
 ]
 const spriteViewBox = computed(() => `${frame.value * sheetWidth.value / 4} ${row.value * sheetHeight.value / 4} ${sheetWidth.value / 4} ${sheetHeight.value / 4}`)
+const travelerSize = computed(() => small.value ? 160 : 96)
 let animation, fallbackTimer, assetRequest, assetsReady = false, savedOverflow = '', previousFocus, navigationId = 0
 const directory = new URL('./', location.href).pathname
 const app = () => document.querySelector('#app')
@@ -132,8 +133,8 @@ async function handleClick(event) {
   // 首次绘制立即定位在当前地点，避免返回时闪到路线另一端。
   tick(started)
 }
-function resize() { small.value = innerWidth < 600 }
-function restoreFromHistory() { reset() }
+function resize() { small.value = innerWidth < 720 || innerHeight < 500 }
+function restoreFromHistory(event) { if (event.persisted) reset() }
 onMounted(() => {
   resize()
   document.addEventListener('click', handleClick)
@@ -157,15 +158,17 @@ onBeforeUnmount(() => {
     <div v-if="visible" ref="overlay" class="world-transition" :class="`world-transition--${mode}`" tabindex="-1" role="status" aria-live="polite" :aria-label="`正在从${names[source]}前往${names[target]}`">
       <template v-if="mode === 'map'">
         <div class="world-transition__heading"><span>GOLDSTONE / WORLD MAP</span><p>{{ names[source] }} <b aria-hidden="true">→</b> {{ names[target] }}</p></div>
-        <p v-if="waitingAssets" class="world-transition__loading" role="status">正在展开地图…</p><svg v-else class="world-transition__map" :viewBox="small ? activeRoute.mobileViewBox : '0 0 1672 941'" :data-route="activeRoute.id" :data-from="source" :data-to="target" :style="{ '--opening-duration': `${config.openingMs}ms` }" aria-hidden="true">
+        <div class="world-transition__stage">
+        <p v-if="waitingAssets" class="world-transition__loading" role="status">正在展开地图…</p><svg v-else class="world-transition__map" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid meet" :data-route="activeRoute.id" :data-from="source" :data-to="target" :style="{ '--opening-duration': `${config.openingMs}ms` }" aria-hidden="true">
           <image :href="mapUrl" width="1672" height="941" />
           <path v-for="route in inactiveRoutes" :key="route.id" :d="route.path" fill="none" stroke="#986438" stroke-width="4" stroke-dasharray="12 11" opacity="0.45" />
           <path ref="pathElement" :d="activeRoute.path" fill="none" stroke="#986438" stroke-width="5" stroke-dasharray="12 11" />
           <image v-for="landmark in landmarks" :key="landmark.id" :href="landmark.url" :x="landmark.x" :y="landmark.y" :width="landmark.width" :height="landmark.height" :data-landmark="landmark.id" />
-          <svg :x="x - 48" :y="y - 90" width="96" height="96" :viewBox="spriteViewBox" overflow="hidden" class="world-transition__traveler">
+          <svg :x="x - travelerSize / 2" :y="y - travelerSize * 15 / 16" :width="travelerSize" :height="travelerSize" :viewBox="spriteViewBox" preserveAspectRatio="xMidYMid meet" overflow="hidden" class="world-transition__traveler">
             <image :href="sheetUrl" :width="sheetWidth" :height="sheetHeight" />
           </svg>
         </svg>
+        </div>
         <div class="world-transition__footer"><span>{{ waitingAssets ? '正在准备前往下一个角落' : progress < 1 ? '沿着像素小路，去下一个角落' : '已经抵达，即将展开新的故事' }}</span><div class="world-transition__progress"><i :style="{ transform: `scaleX(${progress})` }"></i></div></div>
       </template>
     </div>
@@ -173,14 +176,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.world-transition{--transition-bg:#142527;--transition-text:#e9e2cf;--transition-muted:#aebba9;--transition-accent:#b8da86;--transition-track:#3d5148;position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--transition-bg);color:var(--transition-text);outline:none;padding:20px;cursor:progress;isolation:isolate}
+.world-transition{--transition-bg:#142527;--transition-text:#e9e2cf;--transition-muted:#aebba9;--transition-accent:#b8da86;--transition-track:#3d5148;position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;box-sizing:border-box;height:100%;height:100dvh;background:var(--transition-bg);color:var(--transition-text);outline:none;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));cursor:progress;isolation:isolate}
 .world-transition__heading{text-align:center;flex-shrink:0}.world-transition__heading>span{font:10px Consolas,monospace;letter-spacing:3px;color:var(--transition-accent)}.world-transition__heading p{font-size:20px;margin:12px 0 0}.world-transition__heading b{font-weight:400;color:var(--transition-accent);margin:0 14px}
-.world-transition__map{display:block;width:min(1100px,100%);max-height:70dvh;min-height:0;flex:0 1 auto;margin:12px 0;animation:unroll var(--opening-duration,160ms) ease-out both}
+.world-transition__stage{display:flex;align-items:center;justify-content:center;flex:0 1 auto;width:min(1100px,100%);aspect-ratio:1672/941;max-height:calc(100vh - 180px);max-height:calc(100dvh - 180px);min-width:0;min-height:0}
+.world-transition__map{display:block;width:100%;height:100%;min-width:0;min-height:0;flex:none;overflow:hidden;margin:0;animation:unroll var(--opening-duration,160ms) ease-out both}
 .world-transition__traveler{image-rendering:pixelated}.world-transition__footer{text-align:center;flex-shrink:0;font-size:12px;color:var(--transition-muted)}.world-transition__progress{width:180px;height:4px;background:var(--transition-track);margin:16px auto 0}.world-transition__progress i{height:100%;display:block;background:var(--transition-accent);transform-origin:left}
 :global(html[data-theme='light'] .world-transition){--transition-bg:#f1efe5;--transition-text:#263a32;--transition-muted:#576b5c;--transition-accent:#476736;--transition-track:#c5cbbc}
-.world-transition__loading{display:grid;place-items:center;min-height:220px;color:var(--transition-muted);font-size:13px}
+.world-transition__loading{display:grid;place-items:center;width:100%;height:100%;margin:0;color:var(--transition-muted);font-size:13px}
 .world-transition--fade{animation:appear .12s ease-out both}
 @keyframes unroll{from{clip-path:inset(0 48%)}to{clip-path:inset(0)}}@keyframes appear{from{opacity:0}to{opacity:1}}
-@media(max-width:599px){.world-transition{padding:20px 0}.world-transition__map{width:100%;margin:26px 0}.world-transition__heading p{font-size:18px}.world-transition__footer{font-size:11px;padding:0 16px}}
+@media(max-width:599px){.world-transition{padding-right:max(12px,env(safe-area-inset-right));padding-left:max(12px,env(safe-area-inset-left))}.world-transition__heading p{font-size:18px}.world-transition__footer{font-size:11px;padding:0 4px}}
 @media(prefers-reduced-motion:reduce){.world-transition{animation:none}}
 </style>

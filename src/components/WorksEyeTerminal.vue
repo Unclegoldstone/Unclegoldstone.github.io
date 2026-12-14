@@ -1,31 +1,32 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { mountWorksEye } from '../lib/worksEye.js'
+import WorksShiba from './WorksShiba.vue'
 
-const props = defineProps({ light: Boolean })
-const canvas = ref(null)
-let eye
+defineProps({ light: Boolean })
+const eyeCanvas = ref(null)
 
-onMounted(() => {
-  eye = mountWorksEye(canvas.value, props.light)
-})
-
-watch(() => props.light, light => eye?.setLight(light), { flush: 'post' })
-onBeforeUnmount(() => eye?.dispose())
+watch(eyeCanvas, (canvas, _, onCleanup) => {
+  if (!canvas) return
+  const eye = mountWorksEye(canvas)
+  if (eye) onCleanup(eye.dispose)
+}, { flush: 'post' })
 </script>
 
 <template>
   <figure class="works-eye-terminal" :class="{ 'works-eye-terminal--light': light }">
     <div class="terminal-bar" aria-hidden="true">
-      <span><b>&gt;_</b>./eye --follow</span>
+      <span><b>&gt;_</b>{{ light ? './portrait --rotate' : './eye --follow' }}</span>
     </div>
     <div class="terminal-screen">
+      <WorksShiba v-if="light" />
       <canvas
-        ref="canvas"
+        v-else
+        ref="eyeCanvas"
         width="418"
         height="243"
         role="img"
-        :aria-label="light ? '蓝色虹膜、黑色眼白和白色瞳孔的字符眼睛，视线随鼠标移动' : '绯红色字符眼睛，视线随鼠标移动'"
+        aria-label="绯红色字符眼睛，视线随鼠标移动"
       ></canvas>
     </div>
   </figure>
@@ -75,7 +76,7 @@ onBeforeUnmount(() => eye?.dispose())
   position: relative;
 }
 
-.terminal-screen::after {
+.works-eye-terminal:not(.works-eye-terminal--light) .terminal-screen::after {
   --vignette: color-mix(in srgb, var(--eye-background) 48%, transparent);
   position: absolute;
   inset: 0;

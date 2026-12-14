@@ -10,6 +10,9 @@ const blinkReopenTime = 104
 const blinkDuration = 230
 const noiseGlyphs = '.:;-=+#%'
 const tearGlyphs = '!#%*+/08<>?[]@'
+const rippleGlyphs = '.:+*'
+const rippleDuration = 590
+const revealDuration = 1080
 
 const palettes = {
   dark: {
@@ -23,7 +26,10 @@ const palettes = {
       gloss: [99, 82, 94, 255, 247, 236],
     },
     ink: {},
-    signal: { noise: '#edb1be', ghost: '#65eddb', fringe: '#ff5c91' },
+    signal: {
+      noise: '#edb1be', ghost: '#65eddb', fringe: '#ff5c91', ripple: '#a5ecff', rippleEcho: '#6dbaff',
+      disturbance: ['#71e8dc', '#ff7b8e', '#e6c06c', '#bc9cf2', '#a1d879', '#87bfff'],
+    },
   },
   light: {
     pigments: {
@@ -47,7 +53,10 @@ const palettes = {
       pupil: [0.99, 0.91],
       gloss: [0.75, 1],
     },
-    signal: { noise: '#516643', ghost: '#276b79', fringe: '#a33d68' },
+    signal: {
+      noise: '#516643', ghost: '#276b79', fringe: '#a33d68', ripple: '#9e3e10', rippleEcho: '#ac591b',
+      disturbance: ['#17666f', '#a44364', '#946019', '#624692', '#4d6b32', '#305fa2'],
+    },
   },
 }
 
@@ -191,7 +200,68 @@ export function mountWorksEye(canvas, initialLight = false) {
   let closedAmount = 0
   let screenTimer = 0
   let screenEffect = null
-  let screenPulseCount = 0
+  let lastTearAt = -Infinity
+  let ripples = []
+  let reveal = null
+
+  function createReveal() {
+    const slots = Array.from({ length: 12 }, (_, index) => 0.15 + (index + Math.random()) * 0.59 / 12)
+    const patches = Array.from({ length: 12 }, (_, index) => ({
+      x: (index % 4 + 0.10 + Math.random() * 0.8) / 4,
+      y: (Math.floor(index / 4) + 0.10 + Math.random() * 0.8) / 3,
+      aspect: 0.64 + Math.random() * 0.62,
+      at: slots.splice(Math.floor(Math.random() * slots.length), 1)[0],
+    }))
+
+    const bursts = []
+    for (let at = 0; at < 0.90; at += 0.046 + Math.random() * 0.137) {
+      const blocks = Array.from({ length: 5 + Math.floor(Math.random() * 6) }, (_, index) => {
+        const wide = index === 0
+        const left = Math.random() * (wide ? 0.55 : 0.93)
+        const top = Math.random() * (wide ? 0.73 : 0.90)
+        return {
+          left, top,
+          right: left + (wide ? 0.31 + Math.random() * 0.12 : 0.05 + Math.random() * 0.28),
+          bottom: top + (wide ? 0.12 + Math.random() * 0.08 : 0.026 + Math.random() * 0.148),
+          shiftX: (0.035 + Math.random() * 0.121) * (Math.random() < 0.5 ? -1 : 1),
+          shiftY: (0.015 + Math.random() * 0.035) * (Math.random() < 0.5 ? -1 : 1),
+          density: !wide && Math.random() < 0.19 ? 0.14 : 0.56 + Math.random() * 0.34,
+        }
+      })
+      bursts.push({ at, blocks, seed: Math.random() })
+    }
+    return { start: null, progress: 0, seed: Math.random(), patches, bursts: bursts.reverse() }
+  }
+
+  function revealDelay(x, y, grain) {
+    let nearest = Infinity
+    let delay = 0
+    for (const patch of reveal.patches) {
+      const distance = (x - patch.x) ** 2 + (y - patch.y) ** 2 * patch.aspect
+      if (distance >= nearest) continue
+      nearest = distance
+      delay = patch.at
+    }
+    return delay + grain * 0.085
+  }
+
+  function paintRevealNoise(cell, opacity, burst, distortion) {
+    const u = cell.screenX / width
+    const v = cell.screenY / height
+    const block = burst.blocks.find(({ left, right, top, bottom }) => u >= left && u <= right && v >= top && v <= bottom)
+    const seed = reveal.seed + (block ? burst.seed : 0)
+    const sample = Math.sin(cell.x * 71.7 + cell.y * 139.2 + seed * 73.9) * 43758.5453
+    const grain = sample - Math.floor(sample)
+    const density = block?.density ?? 0.39
+    if (grain >= density) return
+
+    const tone = grain / density
+    const shiftX = (block?.shiftX ?? 0) * width * distortion
+    const shiftY = (block?.shiftY ?? 0) * height * distortion
+    context.fillStyle = tone > 0.86 ? signal.fringe : block ? signal.ghost : signal.noise
+    context.globalAlpha = opacity * (0.23 + 0.53 * tone) * (0.52 + 0.48 * distortion)
+    context.fillText(tearGlyphs[Math.floor(tone * tearGlyphs.length)], cell.screenX + shiftX, cell.screenY + shiftY)
+  }
 
   function paintStatic(effect, strength) {
     const sweepY = height * (1.20 * effect.progress - 0.10)
@@ -211,6 +281,63 @@ export function mountWorksEye(canvas, initialLight = false) {
     }
     context.globalAlpha = strength * 0.22
     context.fillRect(width * 0.06, sweepY, width * 0.88, 1)
+    context.globalAlpha = 1
+  }
+
+  function createDisturbancePatches() {
+    const colors = [...signal.disturbance]
+    return Array.from({ length: 2 + Math.floor(Math.random() * 3) }, (_, index) => {
+      const patchWidth = 0.15 + Math.random() ** 2.4 * 0.45
+      const patchHeight = 0.061 + Math.random() ** 2.5 * 0.179
+      const left = 0.025 + Math.random() * (0.95 - patchWidth)
+      const top = 0.04 + Math.random() * (0.925 - patchHeight)
+      const enters = index === 0 ? 0 : Math.random() * 0.59
+      const [color] = colors.splice(Math.floor(Math.random() * colors.length), 1)
+      return {
+        left, top,
+        right: left + patchWidth,
+        bottom: top + patchHeight,
+        enters,
+        leaves: Math.min(1, enters + 0.27 + Math.random() * 0.34),
+        shiftX: (Math.random() - 0.5) * 0.105,
+        shiftY: (Math.random() - 0.5) * 0.065,
+        seed: Math.random(),
+        color,
+        accent: colors[Math.floor(Math.random() * colors.length)],
+      }
+    })
+  }
+
+  function paintDisturbance(effect) {
+    for (const patch of effect.patches) {
+      const { left, top, right, bottom, enters, leaves } = patch
+      const strength = smooth(enters, enters + 0.08, effect.progress)
+        * (1 - smooth(leaves - 0.14, leaves, effect.progress))
+      if (strength <= 0) continue
+
+      const x = left * width
+      const y = top * height
+      const endX = right * width
+      const endY = bottom * height
+      context.fillStyle = background
+      context.globalAlpha = strength * 0.73
+      context.fillRect(x, y, endX - x, endY - y)
+      context.fillStyle = patch.color
+      context.globalAlpha = strength * 0.48
+      context.fillRect(x, y + (endY - y) * 0.68, (endX - x) * 0.57, 1)
+
+      const shiftX = patch.shiftX * width * strength
+      const shiftY = patch.shiftY * height * strength
+      for (const { screenX, screenY } of cells) {
+        if (screenX < x || screenX > endX || screenY < y || screenY > endY) continue
+        const sample = Math.sin(screenX * 0.41 + screenY * 0.73 + patch.seed * 127) * 43758.5453
+        const grain = sample - Math.floor(sample)
+        if (grain < 0.24) continue
+        context.fillStyle = grain > 0.76 ? patch.accent : patch.color
+        context.globalAlpha = strength * (0.34 + 0.56 * grain)
+        context.fillText(tearGlyphs[Math.floor(grain * tearGlyphs.length)], screenX + shiftX, screenY + shiftY)
+      }
+    }
     context.globalAlpha = 1
   }
 
@@ -245,7 +372,73 @@ export function mountWorksEye(canvas, initialLight = false) {
     context.globalAlpha = 1
   }
 
+  function paintRippleGlyph(glyph, x, y, opacity) {
+    context.globalAlpha = opacity
+    context.strokeText(glyph, x, y)
+    context.fillText(glyph, x, y)
+  }
+
+  function paintRippleContour(x, y, radius, color, opacity, lineWidth) {
+    if (opacity <= 0) return
+    context.beginPath()
+    context.arc(x, y, radius, 0, Math.PI * 2)
+    context.strokeStyle = background
+    context.lineWidth = lineWidth + Math.max(4, width * 0.017)
+    context.globalAlpha = opacity * 0.9
+    context.stroke()
+    context.strokeStyle = color
+    context.lineWidth = lineWidth
+    context.globalAlpha = opacity
+    context.stroke()
+  }
+
+  function paintRipples() {
+    context.save()
+    context.lineJoin = 'round'
+    const thickness = Math.max(5, width / 48)
+    const motionReduced = reduceMotion.matches
+
+    for (const { x, y, progress } of ripples) {
+      const centerX = x * width
+      const centerY = y * height
+      const spread = motionReduced ? 0 : 1 - (1 - progress) ** 2
+      const radius = width * (0.032 + 0.197 * spread)
+      const opacity = 1 - smooth(0.44, 1, progress)
+      const echoProgress = limit((progress - 0.16) / 0.84)
+      const echoRadius = width * (0.023 + 0.144 * (1 - (1 - echoProgress) ** 2))
+      const echoOpacity = motionReduced ? 0
+        : 0.82 * smooth(0, 0.12, echoProgress) * (1 - smooth(0.34, 1, echoProgress))
+
+      paintRippleContour(centerX, centerY, echoRadius, signal.rippleEcho, echoOpacity, Math.max(1.5, width / 205))
+      paintRippleContour(centerX, centerY, radius, signal.ripple, opacity, Math.max(2.5, width / 115))
+      context.strokeStyle = background
+      context.lineWidth = Math.max(2.7, width / 120)
+
+      for (const { screenX, screenY } of cells) {
+        const distance = Math.hypot(screenX - centerX, screenY - centerY)
+        const strength = 1 - Math.abs(distance - radius) / thickness
+        const echoStrength = 1 - Math.abs(distance - echoRadius) / (thickness * 0.72)
+        const leadingAlpha = strength > 0 ? opacity * (0.52 + 0.46 * strength) : 0
+        const echoAlpha = echoStrength > 0 ? echoOpacity * (0.5 + 0.5 * echoStrength) : 0
+        const alpha = Math.max(leadingAlpha, echoAlpha)
+        if (!alpha) continue
+
+        const leading = leadingAlpha >= echoAlpha
+        const weight = leading ? strength : echoStrength
+        const glyph = rippleGlyphs[Math.min(rippleGlyphs.length - 1, Math.floor(weight * rippleGlyphs.length))]
+        context.fillStyle = leading ? signal.ripple : signal.rippleEcho
+        paintRippleGlyph(glyph, screenX, screenY, alpha)
+      }
+      if (progress < 0.29) {
+        context.fillStyle = signal.ripple
+        paintRippleGlyph('+', centerX, centerY, 1 - smooth(0.06, 0.29, progress))
+      }
+    }
+    context.restore()
+  }
+
   function paint() {
+    context.globalAlpha = 1
     context.fillStyle = background
     context.fillRect(0, 0, width, height)
     const turn = 1 - 0.12 * Math.abs(gaze.x)
@@ -257,8 +450,14 @@ export function mountWorksEye(canvas, initialLight = false) {
       ? smooth(0, 0.12, progress) * (1 - smooth(0.61, 1, progress))
       : Math.sin(Math.PI * progress)
     const reversed = progress >= 0.46
+    const revealProgress = reveal?.progress ?? 1
+    const burst = reveal?.bursts.find(({ at }) => at <= revealProgress)
+    const distortion = 1 - smooth(0.07, 0.90, revealProgress)
 
     for (const cell of cells) {
+      const visible = reveal ? smooth(cell.revealAt, cell.revealAt + 0.17, revealProgress) : 1
+      if (visible < 1) paintRevealNoise(cell, 1 - visible, burst, distortion)
+      if (visible === 0) continue
       const art = closedAmount ? surface(cell.x, cell.y, closedAmount) : cell.art
       const mark = art.x === undefined ? art.mark : iris(art, offsetX, offsetY, turn)
       if (mark.glyph === ' ') continue
@@ -276,10 +475,14 @@ export function mountWorksEye(canvas, initialLight = false) {
         context.globalAlpha = 1
       }
       context.fillStyle = mark.color
+      context.globalAlpha = visible
       context.fillText(mark.glyph, x, cell.screenY)
     }
+    context.globalAlpha = 1
     if (bands) paintTearArtifacts(screenEffect, strength, reversed)
+    else if (screenEffect?.patches) paintDisturbance(screenEffect)
     else if (screenEffect) paintStatic(screenEffect, strength)
+    if (ripples.length) paintRipples()
   }
 
   function resize() {
@@ -307,7 +510,10 @@ export function mountWorksEye(canvas, initialLight = false) {
       for (let column = 0; column < columns; column += 1) {
         const pixelX = (column + 0.5) * cellWidth
         const x = 2 * pixelX / width - 1
-        cells.push({ x, y, screenX: pixelX, screenY: pixelY, art: surface(x, y) })
+        const seed = Math.sin(column * 71.21 + row * 16.73) * 43758.5453
+        const grain = seed - Math.floor(seed)
+        const revealAt = reveal ? revealDelay(pixelX / width, pixelY / height, grain) : 0
+        cells.push({ x, y, screenX: pixelX, screenY: pixelY, art: surface(x, y), revealAt })
       }
     }
     paint()
@@ -336,32 +542,46 @@ export function mountWorksEye(canvas, initialLight = false) {
     return inView && width > 0 && !document.hidden && !reduceMotion.matches
   }
 
-  function syncAnimations() {
-    if (canAnimate()) {
-      if (!blinkTimer && blinkStart === null) {
-        blinkTimer = window.setTimeout(startBlink, 4000 + Math.random() * 2000)
-      }
-      if (!screenTimer && !screenEffect) {
-        screenTimer = window.setTimeout(startScreenEffect, 3100 + Math.random() * 1900)
-      }
-      return
-    }
-
+  function stopAmbientEffects() {
     window.clearTimeout(blinkTimer)
     window.clearTimeout(screenTimer)
     blinkTimer = 0
     screenTimer = 0
-    if (blinkStart !== null || screenEffect) {
-      blinkStart = null
-      closedAmount = 0
-      screenEffect = null
-      paint()
+    blinkStart = null
+    closedAmount = 0
+    screenEffect = null
+  }
+
+  function syncAnimations() {
+    if (canAnimate()) {
+      if (reveal) {
+        if (reveal.start === null) reveal.start = performance.now()
+        queuePaint()
+        return
+      }
+      if (!blinkTimer && blinkStart === null) {
+        blinkTimer = window.setTimeout(startBlink, 4000 + Math.random() * 2000)
+      }
+      if (!screenTimer && !screenEffect) {
+        screenTimer = window.setTimeout(startScreenEffect, 800 + Math.random() ** 1.25 * 1600)
+      }
+      return
     }
+
+    const hadAmbientEffect = blinkStart !== null || screenEffect !== null
+    stopAmbientEffects()
+    const clearRipples = ripples.length && (!inView || document.hidden)
+    if (clearRipples) ripples = []
+    const resetReveal = reveal && (reduceMotion.matches || reveal.start !== null)
+    if (resetReveal) {
+      reveal = reduceMotion.matches ? null : { ...reveal, start: null, progress: 0 }
+    }
+    if (width && (hadAmbientEffect || clearRipples || resetReveal)) paint()
   }
 
   function startBlink() {
     blinkTimer = 0
-    if (!canAnimate()) return
+    if (!canAnimate() || reveal) return
     if (screenEffect) {
       blinkTimer = window.setTimeout(startBlink, 400)
       return
@@ -383,13 +603,16 @@ export function mountWorksEye(canvas, initialLight = false) {
 
   function startScreenEffect() {
     screenTimer = 0
-    if (!canAnimate()) return
+    if (!canAnimate() || reveal) return
     if (blinkStart !== null) {
       screenTimer = window.setTimeout(startScreenEffect, 400)
       return
     }
-    screenPulseCount += 1
-    const tear = screenPulseCount % 4 === 0
+    const start = performance.now()
+    const choice = Math.random()
+    const tear = choice > 0.82 && start - lastTearAt > 8500
+    const sweep = choice < 0.21
+    if (tear) lastTearAt = start
     const seed = Math.random()
     const verticalOffset = (seed - 0.5) * 0.12
     const direction = seed < 0.5 ? -1 : 1
@@ -400,7 +623,9 @@ export function mountWorksEye(canvas, initialLight = false) {
       { y: 0.62 + verticalOffset, thickness: 0.055, shift: -0.15 * direction, packetLeft: 0.18, packetWidth: 0.33 },
       { y: 0.80 + verticalOffset, thickness: 0.037, shift: 0.10 * direction, packetLeft: 0.45, packetWidth: 0.43 },
     ] : null
-    screenEffect = { start: performance.now(), duration: tear ? 360 : 350, seed, bands, progress: 0 }
+    const patches = tear || sweep ? null : createDisturbancePatches()
+    const duration = patches ? 245 + Math.random() * 140 : tear ? 360 : 350
+    screenEffect = { start, duration, seed, bands, patches, progress: 0 }
     queuePaint()
   }
 
@@ -414,12 +639,26 @@ export function mountWorksEye(canvas, initialLight = false) {
 
   function move(timestamp) {
     animation = 0
+    const revealing = reveal?.start != null
+    if (revealing) {
+      reveal.progress = limit((timestamp - reveal.start) / revealDuration)
+      if (reveal.progress === 1) {
+        reveal = null
+        syncAnimations()
+      }
+    }
     const blinking = blinkStart !== null
     const screenWasActive = screenEffect !== null
+    const rippleWasActive = ripples.length > 0
     if (blinking) advanceBlink(timestamp)
     if (screenWasActive) advanceScreenEffect(timestamp)
+    if (rippleWasActive) {
+      for (const ripple of ripples) ripple.progress = limit((timestamp - ripple.start) / rippleDuration)
+      ripples = ripples.filter(ripple => ripple.progress < 1)
+    }
     const point = eyeSpacePointer()
-    if (!blinking && !screenWasActive && !point && gaze.x === 0 && gaze.y === 0 && pupilRadius === maxPupilRadius) {
+    const effectWasActive = revealing || blinking || screenWasActive || rippleWasActive
+    if (!effectWasActive && !point && gaze.x === 0 && gaze.y === 0 && pupilRadius === maxPupilRadius) {
       lastFrame = null
       return
     }
@@ -446,7 +685,7 @@ export function mountWorksEye(canvas, initialLight = false) {
     paint()
     const settled = gazeSettled && pupilSettled
     lastFrame = settled ? null : timestamp
-    if (!settled || blinkStart !== null || screenEffect) queuePaint()
+    if (!settled || reveal?.start != null || blinkStart !== null || screenEffect || ripples.length) queuePaint()
   }
 
   function queuePaint() {
@@ -456,6 +695,21 @@ export function mountWorksEye(canvas, initialLight = false) {
   function aim(event) {
     if (!event.isPrimary) return
     pointer = { x: event.clientX, y: event.clientY }
+    queuePaint()
+  }
+
+  function startRipple(event) {
+    if (reveal) return
+    const rect = canvas.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const x = event.clientX - rect.left
+    const y = event.clientY - rect.top
+    if (x < 0 || x > rect.width || y < 0 || y > rect.height) return
+    const click = surface(2 * x / rect.width - 1, (2 * y - rect.height) / rect.width)
+    if (click.x === undefined) return
+
+    if (ripples.length === 4) ripples.shift()
+    ripples.push({ x: x / rect.width, y: y / rect.height, start: performance.now(), progress: 0 })
     queuePaint()
   }
 
@@ -477,6 +731,9 @@ export function mountWorksEye(canvas, initialLight = false) {
     ramp = Object.fromEntries(Object.entries(palette.pigments).map(([name, colors]) =>
       [name, colorRamp(colors, palette.ink[name])]
     ))
+    stopAmbientEffects()
+    ripples = []
+    reveal = reduceMotion.matches ? null : createReveal()
     resize()
   }
 
@@ -496,6 +753,7 @@ export function mountWorksEye(canvas, initialLight = false) {
   window.addEventListener('pointercancel', center)
   window.addEventListener('blur', center)
   window.addEventListener('scroll', onScroll, { passive: true })
+  canvas.addEventListener('click', startRipple)
   viewport.addEventListener('pointerleave', center)
   document.addEventListener('visibilitychange', syncAnimations)
   reduceMotion.addEventListener('change', syncAnimations)
@@ -515,6 +773,7 @@ export function mountWorksEye(canvas, initialLight = false) {
     window.removeEventListener('pointercancel', center)
     window.removeEventListener('blur', center)
     window.removeEventListener('scroll', onScroll)
+    canvas.removeEventListener('click', startRipple)
     viewport.removeEventListener('pointerleave', center)
     document.removeEventListener('visibilitychange', syncAnimations)
     reduceMotion.removeEventListener('change', syncAnimations)
