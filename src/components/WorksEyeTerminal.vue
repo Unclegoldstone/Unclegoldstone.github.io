@@ -16,7 +16,7 @@ watch(eyeCanvas, (canvas, _, onCleanup) => {
 <template>
   <figure class="works-eye-terminal" :class="{ 'works-eye-terminal--light': light }">
     <div class="terminal-bar" aria-hidden="true">
-      <span><b>&gt;_</b>{{ light ? './portrait --rotate' : './eye --follow' }}</span>
+      <span><b>&gt;_</b>{{ light ? './daodun --rotate' : './eye --follow' }}</span>
     </div>
     <div class="terminal-screen">
       <WorksShiba v-if="light" />

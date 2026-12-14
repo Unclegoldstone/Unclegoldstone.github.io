@@ -1,6 +1,8 @@
 const glyphs = ' .,:-+=*#%@'
 const irisCenterX = 0.065
 const irisCenterY = -0.017
+const irisRadius = 0.50
+const globeRadius = 1.06
 const horizontalTravel = 0.23
 const verticalTravel = 0.149
 const minPupilRadius = 0.125
@@ -10,20 +12,31 @@ const blinkReopenTime = 104
 const blinkDuration = 230
 const noiseGlyphs = '.:;-=+#%'
 const tearGlyphs = '!#%*+/08<>?[]@'
-const rippleGlyphs = '.:+*'
-const rippleDuration = 590
+const rippleGlyphs = '.:+*#%'
+const rippleDuration = 700
 const revealDuration = 1080
 
 const palettes = {
   dark: {
     pigments: {
-      skin: [82, 48, 57, 203, 170, 161],
-      lid: [81, 39, 47, 200, 127, 126],
-      sclera: [94, 70, 72, 249, 237, 225],
-      iris: [102, 29, 48, 250, 130, 133],
-      irisLight: [109, 55, 62, 241, 194, 181],
-      pupil: [39, 26, 34, 119, 99, 111],
-      gloss: [99, 82, 94, 255, 247, 236],
+      shadow: [25, 13, 24, 135, 33, 57],
+      wine: [53, 16, 35, 226, 51, 41],
+      coal: [90, 14, 25, 250, 114, 49],
+      copper: [72, 17, 29, 229, 90, 70],
+      lid: [74, 21, 34, 228, 118, 115],
+      sclera: [94, 74, 89, 255, 241, 221],
+      vein: [101, 33, 45, 232, 150, 144],
+      capillary: [112, 24, 37, 253, 104, 99],
+      tearFold: [90, 18, 42, 253, 132, 124],
+      tearLight: [152, 65, 66, 255, 228, 209],
+      crease: [60, 18, 37, 207, 68, 67],
+      waterline: [103, 56, 65, 255, 213, 189],
+      iris: [68, 4, 19, 255, 37, 53],
+      irisLight: [97, 10, 31, 255, 108, 76],
+      corona: [132, 19, 35, 255, 202, 117],
+      pupil: [21, 15, 29, 91, 73, 107],
+      reflection: [47, 67, 94, 178, 225, 249],
+      gloss: [106, 123, 157, 255, 255, 252],
     },
     ink: {},
     signal: {
@@ -73,6 +86,32 @@ function glow(value) {
   return Math.exp(-value * value)
 }
 
+// Cache three scales of grain at resize so highlights stay fixed as the eye moves.
+function lattice(x, y) {
+  let n = Math.imul(x, 1597334677) ^ Math.imul(y, 3812015801)
+  n = Math.imul(n ^ (n >>> 16), 2246822519)
+  return ((n ^ (n >>> 13)) >>> 0) / 4294967296
+}
+
+function noise(x, y) {
+  const i = Math.floor(x)
+  const j = Math.floor(y)
+  const u = smooth(i, i + 1, x)
+  const v = smooth(j, j + 1, y)
+  const a = (1 - u) * lattice(i, j) + u * lattice(i + 1, j)
+  const b = (1 - u) * lattice(i, j + 1) + u * lattice(i + 1, j + 1)
+  return a + (b - a) * v
+}
+
+function skinField(x, y) {
+  const u = x + 0.23 * y + 0.018 * Math.sin(27 * y + 6 * x)
+  const v = y + 0.34 * x * x + 0.035 * Math.sin(16 * x - 8 * y)
+  const patches = noise(7 * u + 4, 10 * v + 7)
+  const flecks = noise(15 * u - 5 * v - 9, 21 * v + 7 * u)
+  const grit = noise(32 * u + 6, 39 * v - 11)
+  return 0.32 * patches + 0.40 * flecks + 0.28 * grit
+}
+
 function colorRamp([loR, loG, loB, hiR, hiG, hiB], [start = 0, end = 1] = []) {
   const steps = glyphs.length - 1
   return Array.from(glyphs, (_, index) => {
@@ -93,16 +132,118 @@ export function mountWorksEye(canvas, initialLight = false) {
     return ramp[pigment][Math.round(limit(light) * (glyphs.length - 1))]
   }
 
-  function surface(x, y, closedAmount = 0) {
+  // Trace the branching vessels in the resting coordinates of the eyeball.
+  function vesselAt(x, y) {
+    const reach = Math.abs(x)
+    if (reach < 0.38) return 0
+    const s = 0.93 - reach
+    // Turning exposes texture beyond the resting corners. Don't let the
+    // vessel roots thicken indefinitely as they come into view.
+    const thickness = Math.min(0.013, 0.016 - 0.011 * s)
+    const phase = x < 0 ? 0.4 : 2.5
+    const mid = x < 0 ? 0.062 : -0.06
+    let vessel = 0
+    for (let i = -1; i <= 1; i++) {
+      const a = phase + i * 2.7
+      const line = mid + i * (0.016 + 0.4 * s) + 0.052 * Math.sin(8 * s + a)
+        + 0.013 * Math.sin(42 * s + a) + 0.005 * Math.cos(114 * s + 2 * a)
+      const branch = line + (s - 0.19) * (i === 1 ? -0.38 : 0.38)
+      const fork = smooth(0.19, 0.23, s) * glow((y - branch) / 0.011)
+      vessel = Math.max(vessel, glow((y - line) / thickness), fork * 0.7)
+    }
+    return vessel * smooth(0.38, 0.76, reach)
+  }
+
+  // The inner corner sits in front of the globe. Keep its folds anchored
+  // between the eyelids even when the pupil turns all the way to the left.
+  function tearDuct(x, y, top, bottom, grain) {
+    const u = (x + 0.95) / 0.235
+    const gap = bottom - top
+    if (u < 0 || u > 1.2 || gap < 0.006) return
+    const v = (y - top) / gap
+    const light = smooth(0.008, 0.066, gap)
+    const boundary = 0.758 + 1.14 * (v - 0.46) ** 2 + 0.026 * Math.sin(9 * v)
+    const seam = u - boundary
+    if (seam > 0.19) return
+    const crest = 0.51 - 0.19 * Math.sin(3.7 * u + 0.12)
+    const ridge = glow((v - crest) / 0.15)
+    const hollow = glow((v - crest - 0.24) / 0.09)
+    const glint = glow((u - 0.53) / 0.16) * glow((v - crest) / 0.115)
+    const pool = glow((bottom - y - 0.013) / 0.014) * glow((u - 0.49) / 0.39)
+    const crescent = glow((seam - 0.095) / 0.071) * glow((v - 0.72) / 0.23)
+    const shine = light * Math.max(glint, pool * 0.94, crescent * 0.92)
+    if (shine > 0.28) return character('tearLight', 0.47 + 0.59 * shine)
+    if (seam > 0.08) return
+    const volume = 0.35 + 0.30 * Math.sin(Math.PI * u) + 0.31 * ridge - 0.28 * hollow
+    return character('tearFold', (volume - 0.24 * glow(seam / 0.065) + 0.14 * grain) * (0.4 + 0.6 * light))
+  }
+
+  function cornerCreases(x, y, top, bottom, grain, closed) {
+    if (x < -0.48) {
+      const strength = glow((x + 0.808) / 0.207)
+      const upper = glow((y - top + 0.038 + 0.033 * Math.cos(10 * x + 1)) / 0.021)
+      const lower = glow((y - bottom - 0.040 - 0.013 * Math.sin(18 * x)) / 0.019)
+      const trough = glow((y - bottom - 0.114 - 0.045 * Math.cos(9 * x)) / 0.026)
+      const depth = strength * Math.max(0.65 * upper, 0.87 * lower, 0.45 * trough)
+      if (depth > 0.15) return character('crease', depth + 0.14 * grain)
+    }
+    if (x < 0.43) return
+    const side = smooth(0.43, 0.70, x) * (1 - smooth(0.91, 1.02, x))
+    const tip = Math.max(0, x - 0.93)
+    const upper = top - y - 0.68 * tip
+    const lower = y - bottom + 0.39 * tip
+    // The outer lid breaks into two tapered folds, with short swept lashes.
+    const ridge = glow((upper - 0.024) / 0.019)
+    const lowerLip = glow((lower - 0.023) / 0.017)
+    const fork = glow((lower - 0.043 - 0.32 * (1 - x) ** 1.45) / 0.017)
+    const crease = glow((upper - 0.047 - 0.17 * (1 - x)) / 0.019)
+    const root = x - 0.68 * upper - 1.75 * upper * upper
+    const lash = Math.max(0, Math.sin(113 * root + 2.2 * Math.sin(24 * root))) ** 5
+    const fringe = lash * glow((upper - 0.065) / 0.054) * (1 - 0.6 * closed)
+    const tint = side * Math.max(0.52 * ridge, 0.71 * lowerLip, 0.52 * fork, 0.49 * crease, 0.62 * fringe)
+    if (tint > 0.17) return character('crease', tint + grain * 0.13)
+  }
+
+  // Taper the ember trails with the arc of the socket. Keep a dark break
+  // at the lash line and let the scattered marks burn out towards the edge.
+  function lidTexture(x, y, openTop, openBottom, top, bottom, grain, field, closed) {
+    const upper = top - y > y - bottom
+    const depth = Math.max(top - y, y - bottom)
+    const offset = upper ? openTop - y : y - openBottom
+    const fade = smooth(0.048, 0.122, depth)
+    const fleck = field - 0.5
+    const height = upper ? 0.177 : 0.204
+    const shift = 0.041 * Math.sin(4.2 * x + (upper ? -0.85 : 1.09))
+    const d = offset - height + shift
+    const weight = upper
+      ? 0.90 * glow((x - 0.737) / 0.32) + 0.45 * glow((x + 0.68) / 0.42)
+      : 0.82 * glow((x + 0.684) / 0.47) + 0.48 * glow((x - 0.53) / 0.39)
+    const brush = glow(d / 0.205) * weight
+    const trail = glow((d + 0.035 * Math.sin(7 * x - 7 * y) + 0.04 * fleck) / 0.047) * weight
+    const curl = Math.sin(41 * d + 1.7 * Math.cos(8 * x + 1.2) - 4.3 * x)
+    const heat = 0.57 * brush + 0.24 * trail + 0.14 * glow((depth - 0.168) / 0.081)
+    const spark = fade * (heat + 1.02 * fleck + grain * 0.70 + 0.086 * curl)
+    if (spark > 0.81 && heat > 0.17) return character('coal', limit(0.62 + (spark - 0.81) * 1.1, 0, 0.94))
+    if (spark > 0.64 && heat > 0.10) return character('wine', 0.58 + (spark - 0.64) * 1.29)
+    const ashes = heat * (0.62 + 0.32 * curl + 0.92 * fleck) + 0.45 * fleck + grain * 0.24
+    const edge = 0.25 * glow((depth - 0.089) / 0.032) * (0.48 + 0.48 * Math.cos(8.6 * x))
+    const lid = upper ? 0.25 * closed * glow((depth - 0.117) / 0.062) : 0
+    const tone = fade * (ashes + edge + lid)
+    return character(tone > 0.36 ? 'wine' : 'shadow', limit(tone, 0, 0.76))
+  }
+
+  function surface(x, y, closedAmount = 0, field = skinField(x, y)) {
     const seed = Math.sin(x * 719.7 + y * 293.3) * 43758.5453
     const grain = seed - Math.floor(seed) - 0.5
     const across = limit((x + 0.95) / 1.88)
     const openness = Math.sin(Math.PI * across)
     const mid = 0.054 - 0.126 * across + 0.047 * Math.sin(Math.PI * across)
+    const innerNotch = lightTheme ? 0 : glow((x + 0.827) / 0.084) * smooth(-0.95, -0.89, x)
+    const flare = lightTheme ? 0 : smooth(0.35, 0.79, Math.abs(x)) * smooth(0, 0.26, openness)
     const openTop = mid - 0.375 * openness ** 0.73 * (0.88 + 0.29 * across)
-      + 0.044 * Math.sin(2 * Math.PI * across)
+      + 0.044 * Math.sin(2 * Math.PI * across) - 0.019 * innerNotch - 0.051 * flare
     const openBottom = mid + 0.325 * openness ** 0.96
-      - 0.022 * Math.sin(2 * Math.PI * across)
+      - 0.022 * Math.sin(2 * Math.PI * across) + 0.028 * innerNotch + 0.030 * flare
     const lidTravel = (openBottom - openTop) * closedAmount
     const top = openTop + lidTravel * 0.82
     const bottom = openBottom - lidTravel * 0.18
@@ -111,17 +252,25 @@ export function mountWorksEye(canvas, initialLight = false) {
     const fibers = Math.sin(61 * x + 24 * y + 2 * Math.sin(19 * y))
 
     if (closedAmount === 1 || depth < 0 || x < -0.95 || x > 0.93) {
+      if (!lightTheme) {
+        const corner = cornerCreases(x, y, top, bottom, grain, closedAmount)
+        if (corner) return { mark: corner }
+        const lidCatch = glow((y - bottom - 0.029) / 0.014) * (0.53 + 0.32 * fibers)
+          * smooth(0.04, 0.58, openness)
+        if (lidCatch > 0.36) return { mark: character('copper', lidCatch * 0.74) }
+        return { mark: lidTexture(x, y, openTop, openBottom, top, bottom, grain, field, closedAmount) }
+      }
+
+      const lashLine = glow((y - top + 0.013) / 0.032) * (0.78 + 0.22 * fibers)
+      const lowerLine = 0.64 * glow((y - bottom - 0.004) / 0.024)
+      const contour = Math.max(lashLine, lowerLine) * smooth(0.12, 0.65, openness)
+      if (contour > 0.29) return { mark: character('lash', contour) }
+
       const crease = glow((y - top + 0.102 + 0.024 * Math.sin(5.1 * x)) / 0.053)
       const lowerRidge = glow((y - bottom - 0.051) / 0.037)
       const cheek = glow((x + 0.45) / 0.72) * glow((y - openBottom - 0.19) / 0.18)
       const brow = glow((x - 0.07) / 0.93) * glow((y - openTop + 0.22) / 0.072)
       const lash = glow((y - top + 0.029) / 0.044) * (0.77 + 0.23 * fibers)
-      if (lightTheme) {
-        const lashLine = glow((y - top + 0.013) / 0.032) * (0.78 + 0.22 * fibers)
-        const lowerLine = 0.64 * glow((y - bottom - 0.004) / 0.024)
-        const contour = Math.max(lashLine, lowerLine) * smooth(0.12, 0.65, openness)
-        if (contour > 0.29) return { mark: character('lash', contour) }
-      }
       const warmGrain = grain * (0.24 + 0.15 * cheek)
       const light = 0.065 + 0.17 * crease + 0.20 * lowerRidge
         + 0.39 * cheek + 0.15 * brow + 0.026 * fibers + warmGrain - 0.34 * lash
@@ -130,6 +279,22 @@ export function mountWorksEye(canvas, initialLight = false) {
 
     const upperShadow = smooth(-0.008, 0.185, y - top)
     const lidFade = smooth(0, 0.048, depth)
+    if (!lightTheme) {
+      const duct = x < -0.66 && tearDuct(x, y, top, bottom, grain)
+      if (duct) return { x, y, mark: duct, fixed: true }
+      const sphere = 1 - 0.33 * Math.abs(x) ** 2 - 0.13 * (y / 0.41) ** 2
+      const tone = (0.48 + 0.57 * upperShadow) * (0.38 + 0.62 * lidFade) * sphere
+      // Cache the stationary eyelid shading and projected depth. At the iris
+      // rim the vessels follow its full motion, tapering off toward the sides.
+      const radialSq = (x - irisCenterX) ** 2 + (y - irisCenterY) ** 2
+      const follow = Math.sqrt(limit((globeRadius ** 2 - radialSq) / (globeRadius ** 2 - irisRadius ** 2)))
+      const corner = smooth(0.47, 0.79, Math.abs(x))
+      const meniscus = glow((bottom - y - 0.015) / 0.015) * (0.48 + 0.4 * Math.sin(12 * x + 1.4 * fibers))
+      const bead = glow((x - 0.807) / 0.055) * glow((bottom - y - 0.029) / 0.014)
+      const wet = Math.max(meniscus + 0.28 * corner * glow((bottom - y - 0.015) / 0.019), bead)
+        * smooth(0.012, 0.074, bottom - top)
+      return { x, y, grain, upperShadow, lidFade, tone, corners, follow, wet }
+    }
     const curve = 1 - 0.26 * Math.abs(x) ** 1.6
     const vessels = Math.pow(Math.max(0, Math.sin(15 * x - 24 * y + 3 * fibers)), 12)
       * smooth(0.35, 0.88, Math.abs(x))
@@ -144,12 +309,69 @@ export function mountWorksEye(canvas, initialLight = false) {
     }
   }
 
+  function scleraMark(cell, dx, dy) {
+    const { x, y, follow, grain, lidFade, tone, corners } = cell
+    // Reuse the iris's gaze and horizontal foreshortening. Only the exposed
+    // white of the eye needs a fresh vessel sample when the gaze changes.
+    const u = x + (dx + irisCenterX - x) * follow
+    const v = y + (dy + irisCenterY - y) * follow
+    const vein = vesselAt(u, v)
+    const branch = smooth(0.44, 0.7, Math.abs(u)) * vein * lidFade
+    if (branch > 0.48) return character('capillary', 0.45 + 0.36 * branch + 0.15 * grain)
+    const pigment = corners > 0.64 ? 'lid' : vein > 0.28 ? 'vein' : 'sclera'
+    return character(pigment, tone - 0.11 * vein - 0.05 * corners + grain * 0.18)
+  }
+
+  function crimsonIris(cell, dx, dy, radius, offsetX, offsetY) {
+    const { grain, upperShadow, lidFade, wet } = cell
+    if (wet > 0.34) return character('waterline', wet + 0.14)
+    if (radius >= irisRadius) return scleraMark(cell, dx, dy)
+
+    // The cornea moves more slowly than the iris. A split reflection and
+    // a faint blue arc slide over the pupil as the gaze turns.
+    const u = dx + offsetX * 0.38
+    const v = dy + offsetY * 0.38
+    const a = u + 0.135
+    const b = v + 0.124 + 0.31 * a - 1.2 * a * a
+    const windowLight = glow((a / 0.077) ** 2) * glow((b / 0.042) ** 2)
+    const pane = (Math.abs(a - 0.013) < 0.009 || Math.abs(b + 0.008) < 0.006) ? 0.46 : 1
+    const glint = glow((u + 0.035) / 0.023) * glow((v + 0.17) / 0.021)
+    const echo = glow((u - 0.117) / 0.043) * glow((v - 0.121 + 0.32 * (u - 0.117)) / 0.023)
+    const shine = (windowLight * pane + glint * 0.94 + echo * 0.83) * lidFade
+    if (shine > 0.14) return character('gloss', 0.31 + 0.88 * shine + grain * 0.08)
+    const arc = glow((Math.hypot(u + 0.015, v + 0.009) - 0.285) / 0.019)
+      * glow((u + 0.081) / 0.16) * smooth(0.08, 0.23, -v)
+    if (arc > 0.23 && upperShadow > 0.15) return character('reflection', (0.38 + 0.57 * arc) * upperShadow)
+
+    if (radius < pupilRadius) {
+      const reflection = glow((u + 0.12) / 0.11) * glow((v + 0.11) / 0.085)
+      return character('pupil', 0.018 + grain * 0.04 + 0.34 * reflection + 0.16 * echo)
+    }
+    const angle = Math.atan2(dy, dx)
+    const r = (radius - pupilRadius) / (irisRadius - pupilRadius)
+    // Pull the fine strands with the pupil. The longer rays fork towards
+    // the outside of the iris and disappear into the dark limbal ring.
+    const twist = angle + 0.028 * Math.sin(8 * angle + 3 * r) + 0.014 * Math.sin(16 * angle - 4 * r)
+    const longRay = Math.sin(37 * twist + 1.36 * Math.sin(17 * angle) + 1.4 * r)
+    const threads = Math.sin(79 * twist - 2.6 * r + 1.3 * Math.cos(23 * angle + 2 * r))
+    const spokes = Math.max(0, Math.sin(23 * angle + 0.7 * Math.sin(11 * angle) - 0.8 * r))
+    const ring = 0.20 + 0.052 * Math.sin(12 * angle) + 0.058 * longRay + 0.031 * threads
+    const collar = glow((r - ring) / 0.066)
+    const rim = smooth(0, 0.094, r) * (1 - smooth(0.78 + 0.037 * longRay, 1, r))
+    const light = (0.48 + 0.18 * longRay + 0.13 * threads + 0.15 * spokes
+      + 0.11 * glow((r - 0.3) / 0.34) + 0.35 * collar + 0.16 * grain)
+      * (0.24 + 0.76 * rim) * (0.40 + 0.60 * upperShadow) * (0.18 + 0.82 * lidFade)
+      * (0.98 + 0.14 * Math.sin(angle))
+    if (collar > 0.46 && light > 0.53) return character('corona', light)
+    return character(longRay + threads * 0.6 > 0.63 ? 'irisLight' : 'iris', light)
+  }
+
   function iris(cell, offsetX, offsetY, turn) {
     const { x, y, grain, upperShadow, lidFade, mark } = cell
     const dx = (x - irisCenterX - offsetX) / turn
     const dy = y - irisCenterY - offsetY
     const radius = Math.hypot(dx, dy)
-    const irisRadius = 0.50
+    if (!lightTheme) return crimsonIris(cell, dx, dy, radius, offsetX, offsetY)
     if (radius >= irisRadius) return mark
 
     const reflectionX = dx + 0.138 + offsetX * 0.38
@@ -378,60 +600,91 @@ export function mountWorksEye(canvas, initialLight = false) {
     context.fillText(glyph, x, y)
   }
 
-  function paintRippleContour(x, y, radius, color, opacity, lineWidth) {
-    if (opacity <= 0) return
-    context.beginPath()
-    context.arc(x, y, radius, 0, Math.PI * 2)
-    context.strokeStyle = background
-    context.lineWidth = lineWidth + Math.max(4, width * 0.017)
-    context.globalAlpha = opacity * 0.9
-    context.stroke()
-    context.strokeStyle = color
-    context.lineWidth = lineWidth
-    context.globalAlpha = opacity
-    context.stroke()
+  // Precompute how far the wave has to travel to each glyph. Sampling noise
+  // on the unit circle keeps the contour continuous across the angle seam.
+  function rippleField({ x, y, seed }) {
+    const points = []
+    if (reduceMotion.matches) return points
+    const range = width * (0.248 + 0.024 * Math.sin(seed))
+    const drift = 0.10 * Math.cos(seed)
+    for (const cell of cells) {
+      const { screenX, screenY } = cell
+      const dx = screenX - x * width
+      const dy = screenY - y * height
+      if (Math.abs(dx) > range * 1.6 || Math.abs(dy) > range * 1.6) continue
+      const distance = Math.hypot(dx, dy)
+      const u = dx / (distance || 1)
+      const v = dy / (distance || 1)
+      const swell = noise(seed + u * 1.6, v * 1.6 - seed) - 0.5
+      const curl = noise(u * 4.5 - seed, v * 4.5 + seed) - 0.5
+      const grain = noise(seed + dx / 11, dy / 11) - 0.5
+      const speed = 1 + 0.70 * swell + 0.25 * curl + drift * u
+      const arrival = distance / (range * speed) + 0.065 * grain
+      if (arrival > 1.17) continue
+      const strength = smooth(-0.26, 0.035, curl + 0.72 * grain + 0.22 * swell)
+      const lag = 0.12 + 0.18 * (0.5 - swell) + 0.14 * curl
+      points.push({ cell, u, v, arrival, strength, lag, grain })
+    }
+    return points
+  }
+
+  // Push the existing characters out at the crest and draw them back in its
+  // wake. Where waves overlap, keep the strongest highlight on each glyph.
+  function traceRipples() {
+    for (const cell of cells) {
+      cell.bendX = 0
+      cell.bendY = 0
+      cell.shine = 0
+    }
+    if (reduceMotion.matches) return
+    const amplitude = width * 0.014 / Math.sqrt(ripples.length)
+    for (const { progress, points } of ripples) {
+      const spread = 0.05 + 0.95 * (1 - (1 - progress) ** 2)
+      const fade = 1 - smooth(0.44, 1, progress)
+      const returning = smooth(0.09, 0.34, progress)
+      const cutoff = 0.07 + 0.16 * (1 - fade)
+      for (const { cell, u, v, arrival, strength, lag, grain } of points) {
+        const phase = spread - arrival
+        if (phase < -0.13 || phase > lag + 0.105) continue
+        const front = Math.max(0, 1 - Math.abs(phase) / 0.13)
+        const wake = Math.max(0, 1 - Math.abs(phase - lag) / 0.105) * returning
+        const bend = (front - 0.56 * wake) * (0.52 + 0.48 * strength) * fade * amplitude
+        cell.bendX += u * bend
+        cell.bendY += v * bend
+        const crest = front * strength
+        const echo = wake * (0.92 - strength * 0.61)
+        const energy = Math.max(crest, echo)
+        const shine = fade * smooth(cutoff, 0.54, energy)
+        if (shine <= cell.shine) continue
+        cell.shine = shine
+        cell.hue = crest >= echo ? signal.ripple : signal.rippleEcho
+        const weight = limit(0.14 + 0.87 * energy + 0.42 * grain)
+        cell.glint = rippleGlyphs[Math.round(weight * (rippleGlyphs.length - 1))]
+      }
+    }
   }
 
   function paintRipples() {
     context.save()
     context.lineJoin = 'round'
-    const thickness = Math.max(5, width / 48)
-    const motionReduced = reduceMotion.matches
-
+    context.strokeStyle = background
+    context.lineWidth = Math.max(2, width / 155)
+    for (const cell of cells) {
+      if (!cell.shine) continue
+      context.fillStyle = cell.hue
+      paintRippleGlyph(cell.glint, cell.screenX, cell.screenY, cell.shine)
+    }
     for (const { x, y, progress } of ripples) {
-      const centerX = x * width
-      const centerY = y * height
-      const spread = motionReduced ? 0 : 1 - (1 - progress) ** 2
-      const radius = width * (0.032 + 0.197 * spread)
-      const opacity = 1 - smooth(0.44, 1, progress)
-      const echoProgress = limit((progress - 0.16) / 0.84)
-      const echoRadius = width * (0.023 + 0.144 * (1 - (1 - echoProgress) ** 2))
-      const echoOpacity = motionReduced ? 0
-        : 0.82 * smooth(0, 0.12, echoProgress) * (1 - smooth(0.34, 1, echoProgress))
-
-      paintRippleContour(centerX, centerY, echoRadius, signal.rippleEcho, echoOpacity, Math.max(1.5, width / 205))
-      paintRippleContour(centerX, centerY, radius, signal.ripple, opacity, Math.max(2.5, width / 115))
-      context.strokeStyle = background
-      context.lineWidth = Math.max(2.7, width / 120)
-
-      for (const { screenX, screenY } of cells) {
-        const distance = Math.hypot(screenX - centerX, screenY - centerY)
-        const strength = 1 - Math.abs(distance - radius) / thickness
-        const echoStrength = 1 - Math.abs(distance - echoRadius) / (thickness * 0.72)
-        const leadingAlpha = strength > 0 ? opacity * (0.52 + 0.46 * strength) : 0
-        const echoAlpha = echoStrength > 0 ? echoOpacity * (0.5 + 0.5 * echoStrength) : 0
-        const alpha = Math.max(leadingAlpha, echoAlpha)
-        if (!alpha) continue
-
-        const leading = leadingAlpha >= echoAlpha
-        const weight = leading ? strength : echoStrength
-        const glyph = rippleGlyphs[Math.min(rippleGlyphs.length - 1, Math.floor(weight * rippleGlyphs.length))]
-        context.fillStyle = leading ? signal.ripple : signal.rippleEcho
-        paintRippleGlyph(glyph, screenX, screenY, alpha)
-      }
-      if (progress < 0.29) {
-        context.fillStyle = signal.ripple
-        paintRippleGlyph('+', centerX, centerY, 1 - smooth(0.06, 0.29, progress))
+      const flash = reduceMotion.matches ? 1 - progress : 1 - smooth(0.05, 0.24, progress)
+      if (flash <= 0) continue
+      context.fillStyle = signal.ripple
+      const px = x * width
+      const py = y * height
+      const gap = Math.max(6, width * 0.019)
+      paintRippleGlyph('*', px, py, flash)
+      for (const sign of [-1, 1]) {
+        paintRippleGlyph('-', px + sign * gap, py, flash)
+        paintRippleGlyph(':', px, py + sign * gap, flash)
       }
     }
     context.restore()
@@ -453,30 +706,32 @@ export function mountWorksEye(canvas, initialLight = false) {
     const revealProgress = reveal?.progress ?? 1
     const burst = reveal?.bursts.find(({ at }) => at <= revealProgress)
     const distortion = 1 - smooth(0.07, 0.90, revealProgress)
+    if (ripples.length) traceRipples()
 
     for (const cell of cells) {
       const visible = reveal ? smooth(cell.revealAt, cell.revealAt + 0.17, revealProgress) : 1
       if (visible < 1) paintRevealNoise(cell, 1 - visible, burst, distortion)
       if (visible === 0) continue
-      const art = closedAmount ? surface(cell.x, cell.y, closedAmount) : cell.art
-      const mark = art.x === undefined ? art.mark : iris(art, offsetX, offsetY, turn)
+      const art = closedAmount ? surface(cell.x, cell.y, closedAmount, cell.field) : cell.art
+      const mark = art.x === undefined || art.fixed ? art.mark : iris(art, offsetX, offsetY, turn)
       if (mark.glyph === ' ') continue
       const band = bands?.find(({ y, thickness }) => Math.abs(cell.screenY / height - y) < thickness)
       const shift = band ? band.shift * width * strength * (reversed ? -0.68 : 1) : 0
-      const x = cell.screenX + shift
+      const x = cell.screenX + shift + (ripples.length ? cell.bendX : 0)
+      const y = cell.screenY + (ripples.length ? cell.bendY : 0)
       if (shift) {
         const separation = Math.sign(shift) * width * strength
         context.fillStyle = signal.ghost
         context.globalAlpha = 0.62 * strength
-        context.fillText(mark.glyph, x - separation * 0.023, cell.screenY)
+        context.fillText(mark.glyph, x - separation * 0.023, y)
         context.fillStyle = signal.fringe
         context.globalAlpha = 0.52 * strength
-        context.fillText(mark.glyph, x + separation * 0.018, cell.screenY)
+        context.fillText(mark.glyph, x + separation * 0.018, y)
         context.globalAlpha = 1
       }
       context.fillStyle = mark.color
       context.globalAlpha = visible
-      context.fillText(mark.glyph, x, cell.screenY)
+      context.fillText(mark.glyph, x, y)
     }
     context.globalAlpha = 1
     if (bands) paintTearArtifacts(screenEffect, strength, reversed)
@@ -495,11 +750,11 @@ export function mountWorksEye(canvas, initialLight = false) {
     canvas.height = Math.round(height * dpr)
     context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0)
 
-    const columns = limit(Math.round(width / 6.15), 65, 112)
+    const columns = lightTheme ? limit(Math.round(width / 6.15), 65, 112) : limit(Math.round(width / 3.85), 86, 150)
     const cellWidth = width / columns
-    const rows = Math.round(height / (cellWidth * 1.53))
+    const rows = Math.round(height / (cellWidth * (lightTheme ? 1.53 : 1.4)))
     const cellHeight = height / rows
-    context.font = '600 ' + (cellWidth * 1.60) + 'px Consolas, Courier New, monospace'
+    context.font = '600 ' + (cellWidth * (lightTheme ? 1.60 : 1.73)) + 'px Consolas, Courier New, monospace'
     context.textAlign = 'center'
     context.textBaseline = 'middle'
     cells = []
@@ -513,9 +768,11 @@ export function mountWorksEye(canvas, initialLight = false) {
         const seed = Math.sin(column * 71.21 + row * 16.73) * 43758.5453
         const grain = seed - Math.floor(seed)
         const revealAt = reveal ? revealDelay(pixelX / width, pixelY / height, grain) : 0
-        cells.push({ x, y, screenX: pixelX, screenY: pixelY, art: surface(x, y), revealAt })
+        const field = lightTheme ? 0 : skinField(x, y)
+        cells.push({ x, y, screenX: pixelX, screenY: pixelY, field, art: surface(x, y, 0, field), revealAt })
       }
     }
+    for (const ripple of ripples) ripple.points = rippleField(ripple)
     paint()
     if (pointer) queuePaint()
     syncAnimations()
@@ -653,7 +910,7 @@ export function mountWorksEye(canvas, initialLight = false) {
     if (blinking) advanceBlink(timestamp)
     if (screenWasActive) advanceScreenEffect(timestamp)
     if (rippleWasActive) {
-      for (const ripple of ripples) ripple.progress = limit((timestamp - ripple.start) / rippleDuration)
+      for (const ripple of ripples) ripple.progress = limit((timestamp - ripple.start) / ripple.duration)
       ripples = ripples.filter(ripple => ripple.progress < 1)
     }
     const point = eyeSpacePointer()
@@ -709,7 +966,13 @@ export function mountWorksEye(canvas, initialLight = false) {
     if (click.x === undefined) return
 
     if (ripples.length === 4) ripples.shift()
-    ripples.push({ x: x / rect.width, y: y / rect.height, start: performance.now(), progress: 0 })
+    const ripple = {
+      x: x / rect.width, y: y / rect.height,
+      start: performance.now(), progress: 0, seed: Math.random() * 1000,
+      duration: reduceMotion.matches ? 220 : rippleDuration - Math.random() * 105,
+    }
+    ripple.points = rippleField(ripple)
+    ripples.push(ripple)
     queuePaint()
   }
 
