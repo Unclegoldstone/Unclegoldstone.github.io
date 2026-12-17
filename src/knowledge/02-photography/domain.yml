@@ -6,3 +6,4 @@ order: 2
 topics:
   - id: basics
     name: 基础知识
+    sort: folder

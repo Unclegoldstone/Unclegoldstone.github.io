@@ -1,0 +1,218 @@
+.focal-lab {
+  --surface:#172627;
+  --ink:#edf0e6;
+  --hint:#acbcb4;
+  --rule:#384d47;
+  --rail:#4e635d;
+  --leaf:#bddf91;
+  --soft:#223631;
+  --mono:Consolas,'SFMono-Regular','Liberation Mono',monospace;
+  color:var(--ink);
+  font-size:14px;
+  line-height:1.65;
+  container:focal / inline-size;
+  text-align:left;
+}
+.focal-lab.paper {
+  --surface:#fffef8;
+  --ink:#1a352e;
+  --hint:#53675e;
+  --rule:#ced5c6;
+  --rail:#c3cdbd;
+  --leaf:#386340;
+  --soft:#e4ecdb;
+}
+.focal-lab button {padding:0}
+.focal-lab :is(button,input):focus-visible {outline:2px solid var(--leaf);outline-offset:2px}
+.focal-lab h3 {font-size:19px;font-weight:650}
+.studio {
+  scroll-margin-top:80px;
+  display:grid;
+  grid-template-columns:1.55fr 1fr;
+  background:var(--surface);
+  border:1px solid var(--rule);
+}
+.viewer {position:relative;min-width:0;background:#132222;color:#f6faea;display:flex;flex-direction:column}
+.photo,.preview {display:block;position:relative;overflow:hidden;aspect-ratio:3/2}
+.photo [role=img] svg {width:100%;height:auto}
+.scene-image {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  transform:translateY(var(--offset-y)) scale(var(--zoom));
+  transform-origin:var(--x) var(--y);
+}
+.scene-image.panorama {transform:none}
+.scene-detail {
+  pointer-events:none;
+  mask-image:radial-gradient(ellipse 50% 50%,#000 52%,#000e 65%,transparent 100%);
+}
+.portrait-detail {
+  /* Keep the ponytail inside the fully opaque part of the detail image. */
+  mask-image:radial-gradient(ellipse 35% 50% at 54% 50%,#000 88%,transparent 100%);
+}
+.sample-title {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sample-title strong {font-size:16px}
+.sample-title button {padding:7px 10px;border:1px solid var(--rule);font-size:13px;color:var(--leaf)}
+.sample-title button:hover {background:var(--soft);border-color:var(--leaf)}
+.sample-note {margin-top:10px;color:var(--hint);font-size:12px}
+.corners {
+  position:absolute;
+  inset:5% 3.33%;
+  --edge:linear-gradient(#fffe,#fffe);
+  background:
+    var(--edge) left top,var(--edge) right top,var(--edge) left bottom,var(--edge) right bottom,
+    var(--edge) left top,var(--edge) right top,var(--edge) left bottom,var(--edge) right bottom;
+  background-size:17px 2px,17px 2px,17px 2px,17px 2px,2px 17px,2px 17px,2px 17px,2px 17px;
+  background-repeat:no-repeat;
+  filter:drop-shadow(0 1px 2px #14334d44);
+}
+.crop {
+  position:absolute;
+  width:calc(100% / var(--zoom));
+  height:calc(100% / var(--zoom));
+  left:var(--x);
+  top:var(--y);
+  transform:translate(calc(-1 * var(--x)),calc(-1 * var(--y)));
+  box-shadow:inset 0 0 0 2px white,0 0 0 100vmax #0f253785;
+}
+.viewer .overview,.crop-label {
+  position:absolute;
+  background:#102b36ce;
+  color:white;
+  font-size:12px;
+  border-radius:3px;
+  line-height:1.4;
+}
+.viewer .overview {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  padding:8px 11px;
+  left:6%;
+  top:9%;
+}
+.viewer .overview:hover {background:#102b36}
+.viewer .overview:focus-visible {outline-color:white}
+.crop-label {left:50%;bottom:6%;padding:5px 9px;transform:translateX(-50%);white-space:nowrap}
+.metrics {
+  display:grid;
+  grid-template-columns:1fr 1fr 1.2fr;
+  flex:auto;
+  align-items:center;
+  text-align:center;
+  padding:12px 0;
+  margin:0;
+}
+.metrics div+div {border-left:1px solid #395050}
+.metrics dt {font-size:12px;color:#bfd0c5;margin-bottom:2px}
+.metrics dd {margin:0;color:#c5e99e;font:600 18px/1.3 var(--mono)}
+.controls {
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:14px;
+  padding:14px clamp(14px,2.6cqw,25px) 21px;
+  min-width:0;
+}
+.toolbar,.limits,.reading,.slider,.guide-title {display:flex;align-items:center;justify-content:space-between}
+.toolbar,.limits,.guide-title span {font-size:12px;color:var(--hint)}
+.toolbar>span {font:13px/1.3 var(--mono)}
+.reset {display:flex;align-items:center;gap:5px;min-height:32px;font-size:13px}
+.reset:hover {color:var(--leaf)}
+.modes {display:grid;grid-template-columns:1fr 1.2fr}
+.modes button {border:1px solid var(--rule);min-height:39px;font-size:13px;font-weight:600}
+.modes button+button {margin-left:-1px}
+.modes button:hover {color:var(--leaf)}
+.modes button[aria-pressed=true] {border-color:var(--leaf);background:var(--soft);color:var(--leaf);z-index:1}
+.reading {font-size:16px;font-weight:600}
+.reading output {color:var(--leaf);font:600 30px/1.2 var(--mono)}
+.reading small {font-size:17px}
+.slider {gap:14px;margin:10px 0 3px}
+.slider button {border:1px solid var(--rule);border-radius:4px;width:31px;height:31px;flex:none;font:20px/1 var(--mono)}
+.slider button:disabled {opacity:.4;cursor:default}
+.slider button:enabled:hover {border-color:var(--leaf);background:var(--soft)}
+.slider input {
+  appearance:none;
+  flex:1;
+  cursor:pointer;
+  width:100%;
+  min-width:0;
+  margin:0;
+  height:36px;
+  background:linear-gradient(to right,var(--leaf) var(--progress),var(--rail) var(--progress)) center/100% 3px no-repeat;
+}
+.slider input::-webkit-slider-thumb {appearance:none;width:19px;height:19px;border-radius:50%;background:var(--surface);border:4px solid var(--leaf)}
+.slider input::-moz-range-thumb {box-sizing:border-box;width:19px;height:19px;border-radius:50%;background:var(--surface);border:4px solid var(--leaf)}
+.zoom p {font-size:13px;margin-top:14px;color:var(--hint)}
+.zoom b {color:var(--ink);font-family:var(--mono)}
+.tip {padding:12px 14px;background:var(--soft);line-height:1.8;font-size:13px;border-left:2px solid var(--leaf)}
+.guide {margin:26px 0 30px}
+.guide-title {margin-bottom:12px}
+.presets {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.presets button {background:var(--surface);border:1px solid var(--rule)}
+.presets button:hover,.presets button[aria-pressed=true] {background:var(--soft);border-color:var(--leaf)}
+.presets button[aria-pressed=true] {box-shadow:0 0 0 1px var(--leaf)}
+.preset-label {display:grid;justify-items:center;gap:4px;font-size:12px;color:var(--hint);padding:10px 0}
+.preset-focal {display:flex;align-items:center;gap:8px}
+.preset-category {color:var(--leaf);font-weight:600}
+.presets strong {font:600 15px/1.2 var(--mono);color:var(--ink);white-space:nowrap}
+.presets button[aria-pressed=true] strong {color:var(--leaf)}
+.notes {border-top:1px solid var(--rule);padding-top:22px}
+.lessons {display:flex;margin-top:16px}
+.lessons>div {flex:1;min-width:0;box-sizing:content-box;padding:0 19px}
+.lessons>div+div {border-left:1px solid var(--rule)}
+.lessons>div:first-child {padding-left:0}
+.lessons>div:last-child {padding-right:0}
+.lessons h4 {font-size:15px;font-weight:600}
+.lessons p {margin-top:8px;color:var(--hint);line-height:1.9}
+
+@container focal (max-width:760px) {
+  .studio {grid-template-columns:1.35fr 1fr}
+  .controls {padding:10px 14px 14px;gap:10px}
+  .tip {padding:9px 11px}
+  .preset-label {padding:8px 0}
+  .lessons {display:block}
+  .lessons>div {padding:0}
+  .lessons>div+div {border:none;margin-top:16px}
+  .lessons p {margin-top:5px}
+}
+@container focal (min-width:560px) and (max-width:760px) {
+  .lessons>div {display:grid;grid-template-columns:42% 1fr;column-gap:20px}
+  .lessons .sketch {grid-area:1 / 1 / 4 / 2;align-self:center}
+}
+@container focal (max-width:670px) {
+  .preset-focal {flex-direction:column;gap:4px}
+  .studio {display:block}
+  .controls {gap:12px;padding-top:8px}
+  .toolbar {margin-bottom:-8px}
+  .modes {grid-template-columns:1fr 1fr}
+  .reading output {font-size:24px}
+  .slider {margin:4px 0}
+  .zoom p {margin-top:7px}
+  .metrics {padding-block:9px}
+  .metrics dd {font-size:16px}
+  .presets {gap:6px}
+  .guide {margin:21px 0}
+  .guide-title {margin-bottom:10px}
+  .focal-lab h3 {font-size:17px}
+}
+@container focal (max-width:460px) {
+  .viewer .overview {padding:6px 8px;font-size:11px;left:6.5%}
+  .metrics dt,.limits,.crop-label {font-size:11px}
+  .guide-title span {font-size:11px}
+  .presets {gap:5px}
+  .presets strong {font-size:clamp(11px,3.8cqw,14px)}
+  .preset-label {font-size:clamp(10px,3.25cqw,12px)}
+  .notes {padding-top:17px}
+  .lessons p {font-size:13px}
+}
+@container focal (max-width:320px) {
+  .metrics dt,.guide-title span {font-size:10px}
+  .metrics dd {font-size:14px}
+  .controls {padding-inline:10px}
+  .slider {gap:10px}
+  .reading {font-size:14px}
+}

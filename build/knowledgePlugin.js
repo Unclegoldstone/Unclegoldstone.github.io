@@ -47,6 +47,7 @@ export function knowledgePlugin() {
     for (const folder of folders) {
       const domainDirectory = path.join(directory, folder.name)
       const domainFile = path.join(domainDirectory, 'domain.yml')
+      const folderSortedTopics = new Set()
       context.addWatchFile(domainFile)
       let domain
       try {
@@ -61,6 +62,7 @@ export function knowledgePlugin() {
           if (!validId(topic?.id) || typeof topic.name !== 'string' || !topic.name.trim()) throw new Error('每个分类都需要有效的 id 和 name。')
           if (topicIds.has(topic.id)) throw new Error(`分类 id 重复：${topic.id}`)
           topicIds.add(topic.id)
+          if (topic.sort === 'folder') folderSortedTopics.add(topic.id)
           return { id: topic.id, name: topic.name.trim(), count: 0 }
         })
         domain = { id: source.id, name: source.name.trim(), en: typeof source.en === 'string' ? source.en.trim() : '', description: typeof source.description === 'string' ? source.description.trim() : '', topics, count: 0, order: Number.isFinite(source.order) ? source.order : domains.length }
@@ -129,7 +131,8 @@ export function knowledgePlugin() {
           if (hasVisualization) context.addWatchFile(visualization)
           const entry = { id: meta.id, title: meta.title.trim(), description: meta.description?.trim() || rendered.excerpt, domain: domain.id, topic: meta.topic, tags: [...new Set((meta.tags || []).map(tag => tag.trim()).filter(Boolean))], date, hasVisualization }
           entryIds.add(entry.id)
-          records.push({ meta: entry, detail: { ...entry, html, toc: rendered.toc }, assets, visualization: hasVisualization ? visualization : null })
+          const sortPath = folderSortedTopics.has(entry.topic) ? slash(path.relative(domainDirectory, entryDirectory)) : ''
+          records.push({ sortPath, meta: entry, detail: { ...entry, html, toc: rendered.toc }, assets, visualization: hasVisualization ? visualization : null })
           domain.count++
           domain.topics.find(topic => topic.id === entry.topic).count++
         } catch (error) {
@@ -138,7 +141,11 @@ export function knowledgePlugin() {
       }
     }
     domains.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
-    records.sort((a, b) => b.meta.date.localeCompare(a.meta.date) || a.meta.title.localeCompare(b.meta.title, 'zh-CN') || a.meta.id.localeCompare(b.meta.id))
+    const folderNames = new Intl.Collator('zh-CN', { numeric: true })
+    records.sort((a, b) => folderNames.compare(a.sortPath, b.sortPath)
+      || b.meta.date.localeCompare(a.meta.date)
+      || a.meta.title.localeCompare(b.meta.title, 'zh-CN')
+      || a.meta.id.localeCompare(b.meta.id))
     return cache = { domains: domains.map(({ order, ...domain }) => domain), records, errors }
   }
 
