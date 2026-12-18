@@ -1,25 +1,39 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { pageTransition as config } from '../transitions/config.js'
-import { worldLocations, worldRoutes, findWorldRoute } from '../transitions/routes.js'
+import { worldLocations, worldRoutes, worldJourney } from '../transitions/routes.js'
+import PortalGate from './PortalGate.vue'
 import smithyUrl from '../assets/transitions/works-smithy.png'
 import observatoryUrl from '../assets/transitions/knowledge-observatory.png'
+import portalUrl from '../assets/transitions/playground-portal.webp'
 import mapUrl from '../assets/transitions/world-map-red-blog-roof.png'
 import sheetUrl from '../assets/transitions/traveler-walk.png'
 
 const visible = ref(false), mode = ref('map'), progress = ref(0), small = ref(false), waitingAssets = ref(false)
-const source = ref('home'), target = ref('blog'), pathElement = ref(null), overlay = ref(null)
+const source = ref('home'), target = ref('blog'), activePaths = ref(null), overlay = ref(null)
 const x = ref(1078), y = ref(516), row = ref(2), frame = ref(1)
 const sheetWidth = ref(1254), sheetHeight = ref(1254)
 const names = Object.fromEntries(Object.entries(worldLocations).map(([id, value]) => [id, value.name]))
-const activeRoute = ref(worldRoutes[0])
-const inactiveRoutes = computed(() => worldRoutes.filter(route => route.id !== activeRoute.value.id))
+const journey = computed(() => worldJourney(source.value, target.value))
+const inactiveRoutes = computed(() => worldRoutes.filter(route => !journey.value.some(leg => leg.id === route.id)))
+const portal = worldLocations.playground.icon
+const portalDepth = ref(0)
+// Light quickly on entry, then use the whole emergence to fade back to bare stone.
+const runeLight = computed(() => source.value === 'playground' ? portalDepth.value : Math.min(1, portalDepth.value * 4))
+const portalTrip = computed(() => source.value === 'playground' || target.value === 'playground')
 const landmarks = [
   { id: 'works', ...worldLocations.works.icon, url: smithyUrl },
   { id: 'knowledge', ...worldLocations.knowledge.icon, url: observatoryUrl },
 ]
 const spriteViewBox = computed(() => `${frame.value * sheetWidth.value / 4} ${row.value * sheetHeight.value / 4} ${sheetWidth.value / 4} ${sheetHeight.value / 4}`)
 const travelerSize = computed(() => small.value ? 160 : 96)
+// The walk sprite is anchored at its feet. Draw it into the centre of the vortex.
+const travelerTransform = computed(() => {
+  const depth = portalDepth.value
+  if (!depth) return undefined
+  const cx = portal.x + portal.width / 2, cy = portal.y + portal.height * 0.58
+  return `translate(${cx} ${cy}) scale(${1 - depth}) translate(${-cx} ${-cy})`
+})
 let animation, fallbackTimer, assetRequest, assetsReady = false, savedOverflow = '', previousFocus, navigationId = 0
 const directory = new URL('./', location.href).pathname
 const app = () => document.querySelector('#app')
@@ -29,6 +43,7 @@ function pageFor(url) {
   if (url.pathname === `${directory}blog.html`) return 'blog'
   if (url.pathname === `${directory}works.html`) return 'works'
   if (url.pathname === `${directory}knowledge.html`) return 'knowledge'
+  if (url.pathname === `${directory}playground.html`) return 'playground'
   if (url.pathname === directory || url.pathname === `${directory}index.html`) return 'home'
   return null
 }
@@ -36,9 +51,9 @@ function pageFor(url) {
 function warmAssets() {
   if (!assetRequest) {
     const map = new Image(), sheet = new Image()
-    const landmarkImages = landmarks.map(landmark => {
+    const landmarkImages = [...landmarks.map(landmark => landmark.url), portalUrl].map(url => {
       const image = new Image()
-      image.src = landmark.url
+      image.src = url
       return image
     })
     map.src = mapUrl; sheet.src = sheetUrl
@@ -83,9 +98,9 @@ async function handleClick(event) {
   if (visible.value) return
   const request = ++navigationId
   source.value = from; target.value = to
-  activeRoute.value = findWorldRoute(from, to)
+  portalDepth.value = from === 'playground' ? 1 : 0
   progress.value = 0
-  mode.value = config.style === 'map' && activeRoute.value && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'map' : 'fade'
+  mode.value = config.style === 'map' && journey.value.length && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'map' : 'fade'
   waitingAssets.value = mode.value === 'map' && !assetsReady
   savedOverflow = document.body.style.overflow
   previousFocus = document.activeElement
@@ -93,7 +108,9 @@ async function handleClick(event) {
   document.body.style.overflow = 'hidden'
   if (app()) { app().inert = true; app().setAttribute('aria-busy', 'true') }
   // 若动画意外中断，也不会把用户留在遮罩上。
-  fallbackTimer = setTimeout(() => navigate(url), config.durationMs + 8300)
+  const portalMs = portalTrip.value ? config.portalMs : 0
+  const totalMs = config.durationMs + portalMs
+  fallbackTimer = setTimeout(() => navigate(url), totalMs + 8300)
   await nextTick()
   overlay.value?.focus({ preventScroll: true })
   if (mode.value === 'map' && !assetsReady) {
@@ -111,23 +128,37 @@ async function handleClick(event) {
     return
   }
   clearTimeout(fallbackTimer)
-  fallbackTimer = setTimeout(() => navigate(url), config.durationMs + 300)
-  const path = pathElement.value, length = path.getTotalLength()
-  const reverse = activeRoute.value.reverse
+  fallbackTimer = setTimeout(() => navigate(url), totalMs + 300)
+  // Measure once so crossing the gate doesn't reset the walking speed or gait.
+  let totalLength = 0
+  const legs = journey.value.map(({ reverse }, index) => {
+    const path = activePaths.value.children[index]
+    const start = totalLength, length = path.getTotalLength()
+    totalLength += length
+    return { path, start, length, reverse }
+  })
+  const walkStart = config.openingMs + (from === 'playground' ? portalMs : 0)
   const duration = Math.max(1, config.durationMs - config.openingMs - config.arrivalMs)
   const started = performance.now()
   function tick(now) {
     const elapsed = now - started
-    const t = Math.max(0, Math.min(1, (elapsed - config.openingMs) / duration))
-    const distance = length * (reverse ? 1 - t : t)
+    const t = Math.max(0, Math.min(1, (elapsed - walkStart) / duration))
+    if (portalMs) {
+      const timeInPortal = from === 'playground' ? walkStart - elapsed : elapsed - walkStart - duration
+      const f = Math.max(0, Math.min(1, timeInPortal / portalMs))
+      portalDepth.value = f * f * (3 - 2 * f)
+    }
+    const travelled = totalLength * t
+    const { path, start, length, reverse } = legs.find(leg => travelled <= leg.start + leg.length)
+    const distance = reverse ? length - (travelled - start) : travelled - start
     const p = path.getPointAtLength(distance)
     const q = path.getPointAtLength(Math.max(0, Math.min(length, distance + (reverse ? -3 : 3))))
     const dx = q.x - p.x, dy = q.y - p.y
     x.value = Math.round(p.x); y.value = Math.round(p.y)
     if (Math.abs(dx) + Math.abs(dy) > 0.01) row.value = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0)
-    frame.value = t === 0 || t === 1 ? 1 : Math.floor((elapsed - config.openingMs) / 1000 * config.walkFps) % 4
-    progress.value = t
-    if (elapsed >= config.durationMs) { clearTimeout(fallbackTimer); navigate(url) }
+    frame.value = t === 0 || t === 1 ? 1 : Math.floor((elapsed - walkStart) / 1000 * config.walkFps) % 4
+    progress.value = portalMs ? Math.min(1, elapsed / (totalMs - config.arrivalMs)) : t
+    if (elapsed >= totalMs) { clearTimeout(fallbackTimer); navigate(url) }
     else animation = requestAnimationFrame(tick)
   }
   // 首次绘制立即定位在当前地点，避免返回时闪到路线另一端。
@@ -159,14 +190,19 @@ onBeforeUnmount(() => {
       <template v-if="mode === 'map'">
         <div class="world-transition__heading"><span>GOLDSTONE / WORLD MAP</span><p>{{ names[source] }} <b aria-hidden="true">→</b> {{ names[target] }}</p></div>
         <div class="world-transition__stage">
-        <p v-if="waitingAssets" class="world-transition__loading" role="status">正在展开地图…</p><svg v-else class="world-transition__map" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid meet" :data-route="activeRoute.id" :data-from="source" :data-to="target" :style="{ '--opening-duration': `${config.openingMs}ms` }" aria-hidden="true">
+        <p v-if="waitingAssets" class="world-transition__loading" role="status">正在展开地图…</p><svg v-else class="world-transition__map" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid meet" :data-route="journey.map(leg => leg.id).join(' ')" :data-from="source" :data-to="target" :style="{ '--opening-duration': `${config.openingMs}ms` }" aria-hidden="true">
           <image :href="mapUrl" width="1672" height="941" />
           <path v-for="route in inactiveRoutes" :key="route.id" :d="route.path" fill="none" stroke="#986438" stroke-width="4" stroke-dasharray="12 11" opacity="0.45" />
-          <path ref="pathElement" :d="activeRoute.path" fill="none" stroke="#986438" stroke-width="5" stroke-dasharray="12 11" />
+          <g ref="activePaths" fill="none" stroke="#986438" stroke-width="5" stroke-dasharray="12 11">
+            <path v-for="leg in journey" :key="leg.id" :d="leg.path" />
+          </g>
           <image v-for="landmark in landmarks" :key="landmark.id" :href="landmark.url" :x="landmark.x" :y="landmark.y" :width="landmark.width" :height="landmark.height" :data-landmark="landmark.id" />
-          <svg :x="x - travelerSize / 2" :y="y - travelerSize * 15 / 16" :width="travelerSize" :height="travelerSize" :viewBox="spriteViewBox" preserveAspectRatio="xMidYMid meet" overflow="hidden" class="world-transition__traveler">
-            <image :href="sheetUrl" :width="sheetWidth" :height="sheetHeight" />
-          </svg>
+          <PortalGate v-bind="portal" data-landmark="playground" :light="runeLight" />
+          <g :transform="travelerTransform">
+            <svg :x="x - travelerSize / 2" :y="y - travelerSize * 15 / 16" :width="travelerSize" :height="travelerSize" :viewBox="spriteViewBox" preserveAspectRatio="xMidYMid meet" overflow="hidden" class="world-transition__traveler">
+              <image :href="sheetUrl" :width="sheetWidth" :height="sheetHeight" />
+            </svg>
+          </g>
         </svg>
         </div>
         <div class="world-transition__footer"><span>{{ waitingAssets ? '正在准备前往下一个角落' : progress < 1 ? '沿着像素小路，去下一个角落' : '已经抵达，即将展开新的故事' }}</span><div class="world-transition__progress"><i :style="{ transform: `scaleX(${progress})` }"></i></div></div>

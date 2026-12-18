@@ -11,6 +11,7 @@ const links = [
   { key: 'blog', label: 'BLOGS', href: './blog.html' },
   { key: 'works', label: 'WORKS', href: './works.html' },
   { key: 'knowledge', label: 'KNOWLEDGE', href: './knowledge.html' },
+  { key: 'playground', label: 'PLAYGROUND', href: './playground.html' },
 ]
 </script>
 
@@ -284,8 +285,6 @@ const links = [
   }
 
   .subpage-header__nav {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: stretch;
@@ -295,7 +294,7 @@ const links = [
   }
 
   .subpage-header__link {
-    width: 100%;
+    flex: 1 0 auto;
     height: 47px;
     font-size: 11px;
   }

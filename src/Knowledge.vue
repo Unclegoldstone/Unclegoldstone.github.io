@@ -169,7 +169,13 @@ onBeforeUnmount(() => { fieldVersion++; closeEntry(); closeDrawer(false); window
           <div v-if="domainId === item.id" class="tree-topics"><p v-if="fieldLoading" class="tree-load-state">正在加载条目…</p><p v-else-if="fieldError" class="tree-load-state">暂时未能加载条目</p><template v-else><div v-for="group in item.topics" :key="group.id" class="tree-topic-group"><button class="tree-topic" :class="{selected:topic===group.id}" @click="selectTopic(group.id)">{{ group.name }}</button><div class="tree-entries"><button v-for="entry in entries.filter(value=>value.topic===group.id)" :key="entry.id" @click="openEntry(entry)">{{ entry.title }}</button></div></div></template></div>
         </div>
       </div>
-      <nav class="drawer-site-nav" aria-label="其他页面" @click="closeDrawer(false)"><a href="./index.html">小站首页</a><a href="./works.html">我的作品</a><a href="./blog.html">Blogs</a><a href="./knowledge.html" aria-current="page">知识观测站</a></nav>
+      <nav class="drawer-site-nav" aria-label="其他页面" @click="closeDrawer(false)">
+        <a href="./index.html">小站首页</a>
+        <a href="./works.html">我的作品</a>
+        <a href="./blog.html">Blogs</a>
+        <a href="./knowledge.html" aria-current="page">知识观测站</a>
+        <a href="./playground.html">创意体验室</a>
+      </nav>
       <button class="directory-bottom" @click="openAbout"><span aria-hidden="true">?</span> 关于这本知识手册</button>
     </aside>
     <main ref="main" id="main" tabindex="-1" :inert="small && drawerOpen">

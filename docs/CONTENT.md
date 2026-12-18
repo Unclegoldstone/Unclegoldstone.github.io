@@ -62,6 +62,28 @@ src/works/
 
 单篇文章或作品的配置错误会被隔离，本地页面显示提示，其他内容正常加载。修正并保存后，开发服务会自动更新；新增或删除内容文件也无需手动改数组。
 
+## 创意体验室
+
+导航页顶部的像素电视和有线手柄由 `src/components/PlaygroundArcade.vue` 控制，绘制、输入和游戏逻辑在 `src/lib/arcade/`。三款游戏每 12 秒轮播一次。按下移动键或动作键即可接管当前游戏，连续 24 秒无操作后恢复演示。开启系统的减少动态效果偏好时默认暂停。
+
+WASD 控制左摇杆，J、K、L、I 依次对应 A、B、X、Y。手柄支持鼠标和多点触控。左摇杆或十字键控制方向，彩色键触发当前游戏的动作。右摇杆也可按彩色键的方位触发动作。中间的左右三角键切换游戏，中央的暂停键控制暂停和继续。
+
+| 游戏 | 方向控制 | J / A | K / B | L / X | I / Y |
+| --- | --- | --- | --- | --- | --- |
+| 星灯迷宫 | 沿通道移动 | 加速 | 护盾 | 震退 | 重开 |
+| 贪吃蛇 | 转向 | 加速 | 减速 | 掉头 | 重开 |
+| 晶石落块 | 左右移动，上旋转，下加速 | 右旋 | 左旋 | 直落 | 重开 |
+
+游戏顺序、按键提示和目标写在 `src/lib/arcade/display.js`。每款游戏由独立的工厂函数创建，`update(dt, input, auto)` 推进游戏，`draw(ctx)` 绘制 160 × 80 的画面。演示和手动操作共用同一局，接管时仅切换控制方式。
+
+每个互动作品使用一个独立页面和一个卡片目录。以圣诞树为例，独立页面位于 `public/playground/christmas.html`，导航卡片位于 `src/playground/01-christmas/`。
+
+1. 将新作品的静态页面放入 `public/playground/`，用相对地址引用它自己的资源。从同级 HTML 返回导航页的链接为 `../playground.html`。
+2. 在 `src/playground/` 下新建作品目录，按目录名前缀排序。参考 `01-christmas/index.json` 填写标题、简介、分类、标签和入口地址。入口相对导航页填写，如 `./playground/christmas.html`。
+3. 同目录放置宽高比为 2∶1 的 `cover.webp`。可选的 `preview.webm` 为同构图的无声循环短片，仅在悬停或键盘聚焦时加载。系统偏好减少动态效果时保留静态封面。
+
+有两种以上分类时自动显示筛选按钮。前两件作品用横向卡片，从第三件开始切换为网格。手机始终单列显示。
+
 ## 本地预览和发布
 
 在项目根目录运行：
@@ -77,14 +99,15 @@ npm.cmd run build
 npm.cmd run preview
 ```
 
-浏览器地址以终端输出为准。网站有四个 HTML 入口：
+浏览器地址以终端输出为准。网站的五个主页面分别由以下入口加载。
 
 - `index.html`：小站主页，入口为 `src/main.js` / `src/App.vue`。
 - `blog.html`：Blog，入口为 `src/blog.js` / `src/Blog.vue`。
 - `works.html`：作品页，入口为 `src/works.js` / `src/Works.vue`。
 - `knowledge.html`：Knowledge 知识站，入口为 `src/knowledge.js` / `src/Knowledge.vue`。
+- `playground.html` 对应创意体验室，入口为 `src/playground.js` 和 `src/Playground.vue`。
 
-`vite.config.js` 会同时构建四个入口，并将资源和按需加载的正文模块输出到 `dist/`。修改 Markdown、图片或其他源文件后，线上网站需要重新构建和部署才会更新；仅修改本地文件不会改变已发布版本。
+`vite.config.js` 会同时构建五个入口，并将资源和按需加载的正文模块输出到 `dist/`。修改 Markdown、图片或其他源文件后，线上网站需要重新构建和部署才会更新。仅修改本地文件不会改变已发布版本。
 
 ## 首页打字文本
 

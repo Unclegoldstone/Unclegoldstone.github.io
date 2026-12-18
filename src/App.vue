@@ -26,6 +26,7 @@ const links = [
   { id: 'projects', icon: '▦', name: '我的作品', en: 'PROJECTS', href: './works.html' },
   { id: 'notes', icon: '≡', name: '随笔记录', en: 'JOURNAL', href: './blog.html' },
   { id: 'knowledge', icon: '◎', name: 'Vibe知识', en: 'KNOWLEDGE', href: './knowledge.html' },
+  { id: 'playground', icon: '✦', name: '创意体验室', en: 'PLAYGROUND', href: './playground.html' },
   { id: 'about', icon: '☺', name: '关于我', en: 'ABOUT' },
 ]
 
